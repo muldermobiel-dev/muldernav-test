@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101923">
+<meta name="description" content="MulderNav. Jouw wereld, onderweg. Persoonlijke navigatie, jouw favoriete plekken en al je ritten op één plek.">
+<title>MulderNav · Jouw wereld. Onderweg.</title>
+<link rel="icon" type="image/svg+xml" href="/assets/brand.svg">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/assets/legacy.css?v=0.60">
+<link rel="stylesheet" href="/assets/signature.css?v=0.60">
+</head>
+<body>
+<div id="splash" role="status" aria-label="MulderNav wordt geladen">
+<svg class="roads" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">
+<path class="road" d="M0 90L600 410 M0 190L600 720 M0 600L600 180 M100 0L420 800 M480 0L110 800 M0 350L600 350 M0 750L600 560 M250 0L250 800 M0 480L600 480"/>
+<path id="travel" class="glowroute" d="M-20 720L130 600Q150 580 150 550L150 410Q150 380 180 360L400 210Q430 190 430 150L430 -20"/>
+<circle r="5" fill="#fff">
+<animateMotion dur="2.1s" repeatCount="indefinite" path="M-20 720L130 600Q150 580 150 550L150 410Q150 380 180 360L400 210Q430 190 430 150L430 -20"/>
+</circle>
+<circle r="4" fill="#5edaff">
+<animateMotion dur="2.6s" repeatCount="indefinite" path="M600 180L0 600"/>
+</circle>
+</svg>
+<div class="brand">
+<svg class="navlogo" viewBox="0 0 100 100">
+<circle cx="50" cy="50" r="44" fill="#102c4a" stroke="#45caff" stroke-width="2"/>
+<path d="M50 12L79 79L50 64L21 79Z" fill="#fff"/>
+<path d="M50 12L79 79L50 64Z" fill="#39bfff"/>
+</svg>
+<h1>Mulder<span>Nav</span>
+</h1>
+<div class="tag">EVERY ROAD. EVERY JOURNEY.</div>
+<div class="loadtrack">
+<i>
+</i>
+</div>
+<small>Jouw wereld. Onderweg.</small>
+<br>
+<button id="introSound" aria-label="Introgeluid afspelen">♪</button>
+</div>
+<div style="position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#91aac4;font-size:12px;letter-spacing:1px">VERSIE 0.60 · SIGNATURE</div>
+</div>
+<div id="appmenu">
+<button id="openplan" aria-label="Menu">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M4 6h16M4 12h16M4 18h16"/>
+</svg>
+</button>
+<input id="searchopen" placeholder="Waar wil je heen?" autocomplete="off" aria-label="Bestemming zoeken">
+<button id="quickgps" aria-label="Mijn locatie">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="12" cy="12" r="7"/>
+<path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+<circle cx="12" cy="12" r="2"/>
+</svg>
+</button>
+</div>
+<div id="routepreview" hidden>
+</div>
+<div id="suggestions" hidden>
+</div>
+<div id="quickplaces">
+<button id="homeplace" aria-label="Thuis">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>
+</svg>
+<span>Thuis</span>
+</button>
+<button id="workplace" aria-label="Werk">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<rect x="3" y="7" width="18" height="14" rx="3"/>
+<path d="M8 7V4h8v3M3 13h18"/>
+</svg>
+<span>Werk</span>
+</button>
+<button id="savedplaces" aria-label="Favorieten">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>
+</svg>
+<span>Favorieten</span>
+</button>
+<button id="micsearch" aria-label="Spraak zoeken">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<rect x="9" y="3" width="6" height="12" rx="3"/>
+<path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/>
+</svg>
+</button>
+</div>
+<div id="placepanel" hidden>
+</div>
+<div id="sheet">
+<div id="sheethead">
+<strong>MulderNav <small>0.60</small>
+</strong>
+<button id="closesheet">×</button>
+</div>
+<header>➤ MulderNav <small>0.60</small>
+</header>
+<section>
+<button id="plannerVehicle" type="button">Voertuigprofiel wijzigen</button>
+<label for="from" class="planner-label">Vertrekpunt</label>
+<input id="from" placeholder="Vertrekadres" value="Mijn locatie">
+<button id="gps">Mijn GPS</button>
+<label for="to" class="planner-label">Bestemming</label>
+<input id="to" placeholder="Bestemming">
+<button id="route">Bereken route</button>
+<strong id="status">Routeplanner · geen actieve navigatie</strong>
+</section>
+</div>
+<div id="map">
+</div>
+<div id="map3d" hidden>
+</div>
+<button id="toggle3d">3D</button>
+<button id="aerialToggle" aria-label="Wissel luchtfoto en kaart">Kaart</button>
+<div id="navhud" hidden>
+<div id="hudturn">↑</div>
+<div>
+<strong id="hudtext">Bereken een route</strong>
+<div id="hudroads">
+</div>
+<div id="hudremaining">
+</div>
+</div>
+<button id="hudexit" aria-label="Sluit navigatieweergave">×</button>
+</div>
+<div id="lanebar" hidden>
+</div>
+<div id="navnotice" hidden>
+</div>
+<div id="tripstats" hidden>
+<div>
+<strong id="eta">—</strong>
+<small>Aankomst</small>
+</div>
+<div>
+<strong id="triptime">—</strong>
+<small>Resterend</small>
+</div>
+<div>
+<strong id="tripdistance">—</strong>
+<small>Afstand</small>
+</div>
+</div>
+<div id="hudbottom" hidden>
+<button id="visionQuick" aria-label="Vision Pro">◎</button>
+<div id="speedcluster">
+<span id="limitSign" aria-label="Toegestane snelheid onbekend">—</span>
+<span>
+<small>GPS snelheid</small>
+<strong id="hudspeed">— km/u</strong>
+</span>
+</div>
+<button id="hudvoice" aria-label="Spraak">🔊</button>
+<button id="night" aria-label="Dag nacht">☾</button>
+<button id="recenter" aria-label="Centreer GPS">⌖</button>
+</div>
+<dialog id="visionDialog">
+<h2>MulderNav Vision Pro</h2>
+<p id="visionStatus">Proefperiode: 7 dagen gratis, zonder automatische betaling.</p>
+<p>Experimentele cameramodus. Alleen stilstaand of als passagier testen. AI-rijhulpfuncties zijn nog niet actief.</p>
+<button id="visionTrial">Start 7 dagen gratis</button>
+<button id="visionCamera" hidden>Open live camera</button>
+<button id="visionClose">Sluiten</button>
+</dialog>
+<div id="visionLive" hidden>
+<video id="visionVideo" autoplay muted playsinline>
+</video>
+<canvas id="visionAR">
+</canvas>
+<div id="arCalibration">
+<small id="arState">AR-proefprojectie · stilstaand testen</small>
+<button id="arAlign">Kalibreer kijkrichting</button>
+<button id="arToggle">AR aan / uit</button>
+<button id="arDemo">Demo voor video</button>
+<div id="arDemoControls" hidden>
+<label>Richting <select id="arDemoTurn">
+<option value="0">Rechtdoor</option>
+<option value="-1">Links</option>
+<option value="1">Rechts</option>
+</select>
+</label>
+<label>Horizontale positie <input id="arDemoX" type="range" min="15" max="85" value="50">
+</label>
+<label>Horizon <input id="arDemoY" type="range" min="20" max="75" value="48">
+</label>
+</div>
+<div id="arDemoBanner" hidden>DEMO · Gesimuleerde pijlen · Geen rijhulp</div>
+</div>
+<div id="visionOverlay">
+<strong>VISION PRO · TEST</strong>
+<p id="visionDirection">
+</p>
+<span id="visionSpeed">
+</span>
+<p>Geen actieve rijstrook-, bord- of afstandsdetectie</p>
+<button id="visionStop">Terug naar kaart</button>
+</div>
+</div>
+<section id="controls">
+<dialog id="mobility">
+<h2>MulderNav Mobility</h2>
+<div id="mobilitybody">
+</div>
+<button id="closemobility">Sluiten</button>
+</dialog>
+<dialog id="accountHub">
+<h2 id="accountTitle">MulderNav ID</h2>
+<div id="accountContent">
+</div>
+<button id="accountClose" style="margin-top:16px">Sluiten</button>
+</dialog>
+<div id="modernmenu">
+<button id="visionOpen">
+<b>◎</b>
+<span>Vision Pro<small>Live camera · 7 dagen gratis</small>
+</span>
+<i>›</i>
+</button>
+<button id="accountOpen">
+<b>◎</b>
+<span>MulderNav ID<small>Account en profielfoto</small>
+</span>
+<i>›</i>
+</button>
+<button id="allModules">
+<b>▦</b>
+<span>Alle functies<small>Moduleoverzicht</small>
+</span>
+<i>›</i>
+</button>
+<button id="plannerOpen">
+<b>▤</b>
+<span>Bedrijfsportaal<small>Planning en opdrachten</small>
+</span>
+<i>›</i>
+</button>
+<button id="shopopen">
+<b>✦</b>
+<span>MulderNav Shop<small>Maak het jouw navigatie</small>
+</span>
+<i>›</i>
+</button>
+<button id="menustudio">
+<b>◉</b>
+<span>Voice Studio<small>Eigen navigatiestem</small>
+</span>
+<i>›</i>
+</button>
+<button id="menuplan">
+<b>↗</b>
+<span>Routeplanner<small>Vertrekpunt en voertuig</small>
+</span>
+<i>›</i>
+</button>
+<button id="menusettings">
+<b>⚙</b>
+<span>Instellingen<small>Kaart, geluid en credits</small>
+</span>
+<i>›</i>
+</button>
+<button id="menutrips">
+<b>↗</b>
+<span>Mijn ritten<small>Ritgeschiedenis en kilometers</small>
+</span>
+<i>›</i>
+</button>
+<button id="menubusiness" hidden>
+<b>▦</b>
+<span>Boordcomputer<small>Opdrachten en werkbonnen</small>
+</span>
+<i>›</i>
+</button>
+<button id="menuprofile">
+<b>◎</b>
+<span>Mijn profiel<small>Privé of professioneel</small>
+</span>
+<i>›</i>
+</button>
+</div>
+<dialog id="shop">
+<h2>MulderNav Shop</h2>
+<p>Personaliseer jouw rit</p>
+<div id="shopitems">
+</div>
+<button id="closeshop">Gereed</button>
+</dialog>
+<dialog id="settingsdialog">
+<h2>Instellingen</h2>
+<label>Dag- en nachtmodus <select id="lightMode">
+<option value="auto">Automatisch (zon)</option>
+<option value="day">Altijd dag</option>
+<option value="night">Altijd nacht</option>
+</select>
+</label>
+<button id="settingnight" hidden>Dag / nacht</button>
+<button id="settingvoice">Spraak aan / uit</button>
+<button id="settingcredits">Credits & licenties</button>
+<button id="closesettings">Gereed</button>
+</dialog>
+<button id="studioopen">🎙 Voice Studio</button>
+<button id="creditsopen">Credits & licenties</button>
+<dialog id="studio">
+<h2>Voice Studio</h2>
+<p>Neem je eigen navigatiestem op. Opnames blijven in deze browser.</p>
+<label>Naam <input id="voicename" value="Mijn stem">
+</label>
+<p id="voiceprogress">
+</p>
+<h3 id="voicephrase">
+</h3>
+<button id="recordvoice">● Opnemen</button>
+<button id="playvoice">▶ Beluisteren</button>
+<button id="nextvoice">Volgende</button>
+<button id="prevvoice">Vorige</button>
+<button id="usevoice">Gebruik mijn stem</button>
+<button id="systemvoice">Systeemstem</button>
+<button id="closestudio">Sluiten</button>
+<p id="voicestatus">
+</p>
+</dialog>
+<dialog id="credits">
+<h2>Credits & licenties</h2>
+<p>Kaartgegevens © OpenStreetMap contributors.</p>
+<a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap licentie</a>
+<p>OpenFreeMap · MapLibre GL JS · Leaflet · OSRM · Photon · Nominatim</p>
+<button id="closecredits">Sluiten</button>
+</dialog>
+<div id="drivepanel" hidden>
+<strong id="nextturn">GPS volgen</strong>
+<div id="speed">— km/u</div>
+<div id="maneuver" style="font-size:26px;font-weight:800">
+</div>
+<div id="remaining">
+</div>
+<button id="voiceToggle">Spraak tijdens GPS: aan</button>
+<small>Experimentele afslagindicatie op GPS-afstand; niet gebruiken als operationele navigatie.</small>
+</div>
+<button id="follow">Start live GPS</button>
+<button id="fullscreen">Open navigatieweergave</button>
+<button id="speak">Lees routeaanwijzingen voor</button>
+</section>
+<section id="steps">
+</section>
+<section>
+<small>Publieke OSRM-testdienst, zonder live verkeer. Niet gebruiken als operationele navigatie. Kaart © OpenStreetMap-bijdragers.</small>
+</section>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/assets/splash.js?v=0.60"></script>
+<script src="/assets/navigation.js?v=0.60"></script>
+<script src="/assets/signature.js?v=0.60"></script>
+</body>
+</html>

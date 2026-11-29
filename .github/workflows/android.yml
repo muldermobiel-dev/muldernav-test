@@ -12,6 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check web application syntax
+        run: |
+          node --check server.js
+          node --check public/assets/navigation.js
+          node --check public/assets/signature.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -19,8 +24,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle -p android assembleDebug
+      - name: Build Android application
+        run: gradle -p android assembleDebug --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
         with:
-          name: MulderNav-Android-Test
+          name: MulderNav-0.60-Android
           path: android/app/build/outputs/apk/debug/app-debug.apk
