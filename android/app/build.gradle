@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'nl.muldernav.test'; compileSdk 35; defaultConfig { applicationId 'nl.muldernav.test'; minSdk 26; targetSdk 34; versionCode 3; versionName '0.3-test' } }
+android { namespace 'nl.muldernav.test'; compileSdk 35; defaultConfig { applicationId 'nl.muldernav.test'; minSdk 26; targetSdk 34; versionCode 4; versionName '0.4-test' } }
