@@ -10,7 +10,7 @@
     document.dispatchEvent(new CustomEvent('muldernav:car-status',{detail:M.car}));
   };
   const speak=window.mulderSpeakGuidance;
-  window.mulderSpeakGuidance=(text)=>{if(!M.car?.navigating)speak?.(text);};
+  window.mulderSpeakGuidance=(...args)=>{if(!M.car?.navigating)speak?.(...args);};
   function send(force=false){
     if(!native()||!M.accountReady)return;
     const favorite=[];

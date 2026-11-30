@@ -1,41 +1,53 @@
-body #splash.splash-cinema{background:radial-gradient(ellipse at 50% 35%,#163552 0,#0e2033 38%,#060e19 85%)!important;display:grid;place-items:center;z-index:12000;isolation:isolate;overflow:hidden;transition:opacity .65s ease,visibility .65s ease,filter .65s ease}
-#splash.splash-cinema.done{opacity:0;visibility:hidden;filter:blur(8px);pointer-events:none}
-.cinema-atmosphere{position:absolute;inset:-30%;background:conic-gradient(from 200deg at 50% 50%,transparent,#5097cf0a,transparent 25%,#8ecbff08,transparent 55%);animation:cinemaAtmosphere 16s linear infinite;pointer-events:none}
-.cinema-map{position:absolute;width:135%;height:145%;left:-17.5%;top:-10%;opacity:.55;transform:perspective(850px) rotateX(47deg) rotateZ(-22deg) translateY(7%);transform-origin:center center;mask-image:radial-gradient(ellipse,black 12%,transparent 72%);animation:cinemaMapIn 2.4s cubic-bezier(.2,.8,.2,1) both;pointer-events:none}
-.cinema-map svg{width:100%;height:100%;overflow:visible}
-.cinema-streets path{stroke:#5e95bd2d;stroke-width:1;fill:none}
-.cinema-route,.cinema-route-glow{fill:none;stroke:url(#cinemaRoute);stroke-linecap:round;stroke-linejoin:round;stroke-width:2.6;stroke-dasharray:2100;stroke-dashoffset:2100;animation:cinemaRoute 3s .1s ease-out forwards}
-.cinema-route-glow{stroke-width:16;filter:blur(15px);opacity:.6}
-.cinema-traveler{filter:drop-shadow(0 0 13px #a8dcff);opacity:.8}
-.cinema-edition{position:absolute;top:calc(33px + env(safe-area-inset-top));left:0;right:0;text-align:center;color:#5c89ad;letter-spacing:3.7px;font-size:9px;font-weight:550;animation:cinemaFade 1.2s .3s both}
-.cinema-edition span{margin:0 12px;color:#2c5173}
-body #splash .cinema-brand{position:relative;background:none!important;padding:0 30px!important;filter:none!important;text-align:center;transform:translateY(-7%);z-index:2}
-.cinema-emblem{width:148px;height:148px;position:relative;display:grid;place-items:center;margin:0 auto 31px}
-.cinema-emblem::before{content:"";position:absolute;inset:17px;border-radius:35px;background:linear-gradient(145deg,#96cbf41c,#437aaa09);border:1px solid #a3d1f142;box-shadow:0 0 90px #8ac6ff12,inset 0 1px 0 #d5efff12;transform:rotate(-12deg);animation:cinemaCase 1.7s cubic-bezier(.1,.8,.2,1) both}
-.cinema-emblem::after{content:"";position:absolute;left:25%;right:25%;bottom:21px;height:12px;border-radius:50%;background:#93c9f7;filter:blur(23px);opacity:.18}
-.cinema-emblem>i{position:absolute;inset:0;border:1px solid #81baf526;border-radius:50%;transform:rotateX(65deg) rotate(-25deg);animation:cinemaOrbit 7s linear infinite}
-.cinema-emblem>i:nth-child(2){inset:-15px;border-color:#81baf511;transform:rotateY(58deg) rotate(26deg);animation:cinemaOrbitTwo 9s linear infinite}
-body #splash .cinema-brand .navlogo{position:relative;width:85px;height:85px;margin:0!important;filter:drop-shadow(0 8px 14px #010a1744)!important;animation:cinemaLogo 1.5s .2s cubic-bezier(.1,.8,.2,1) both!important;z-index:1}
-body #splash .cinema-brand h1{font-size:clamp(43px,9vw,76px)!important;line-height:1.05;letter-spacing:-3.4px!important;font-weight:650;margin:0 0 18px!important;animation:cinemaTitle 1.4s .55s both!important;color:#f0f7ff}
-body #splash .cinema-brand h1>span{color:#a2cefa!important;font-weight:350!important}
-body #splash .cinema-brand .tag{font-size:9px!important;letter-spacing:3.5px!important;font-weight:450;color:#749ab9!important;animation:cinemaFade 1.3s 1s both!important;line-height:1.5}
-body #splash .cinema-brand .loadtrack{width:115px;height:1px;background:#9bcfff20;margin:39px auto 15px;overflow:hidden;border-radius:2px;animation:cinemaFade 1s 1s both!important}
-body #splash .cinema-brand .loadtrack>i{height:1px;width:100%;background:linear-gradient(90deg,transparent,#a8d8ff,transparent)!important;animation:cinemaLoading 1.6s 1s ease-in-out infinite!important;transform:translateX(-100%)}
-body #splash #introStatus{display:block;font-size:11px;font-weight:400;letter-spacing:.4px;color:#5e86a8!important;min-height:18px;animation:cinemaFade 1s 1.2s both}
-.cinema-footer{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));left:32px;right:32px;display:flex;align-items:center;gap:10px;justify-content:space-between;animation:cinemaFade 1s .5s both}
-.cinema-footer>span{font-size:8px;letter-spacing:1.8px;color:#3d617f;font-weight:450}
-.cinema-footer small{font-size:10px;letter-spacing:1px;color:#5c81a0}
-body #splash.splash-cinema #introSound{position:absolute;bottom:calc(69px + env(safe-area-inset-bottom));right:25px;display:grid;place-items:center;width:39px;height:39px;padding:0!important;background:#80b4df07!important;color:#638db0!important;border:1px solid #80b4df14!important;border-radius:50%!important;font-size:15px;animation:cinemaFade 1.5s 1.3s both}
-@keyframes cinemaRoute{to{stroke-dashoffset:0}}
-@keyframes cinemaMapIn{from{opacity:0;transform:perspective(850px) rotateX(51deg) rotateZ(-27deg) translateY(18%) scale(1.16)}to{opacity:.55;transform:perspective(850px) rotateX(47deg) rotateZ(-22deg) translateY(7%)}}
-@keyframes cinemaCase{from{opacity:0;transform:rotate(-23deg) scale(.75)}to{opacity:1;transform:rotate(-12deg) scale(1)}}
-@keyframes cinemaLogo{from{opacity:0;transform:translateY(18px) scale(.8)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes cinemaTitle{from{opacity:0;transform:translateY(10px);filter:blur(8px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}
-@keyframes cinemaFade{from{opacity:0}to{opacity:1}}
-@keyframes cinemaLoading{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
-@keyframes cinemaOrbit{to{transform:rotateX(65deg) rotate(335deg)}}
-@keyframes cinemaOrbitTwo{to{transform:rotateY(58deg) rotate(-334deg)}}
-@keyframes cinemaAtmosphere{to{transform:rotate(360deg)}}
-@media(max-width:600px){.cinema-map{width:235%;height:140%;left:-67.5%;top:-5%;opacity:.45}.cinema-emblem{width:130px;height:130px;margin-bottom:29px}.cinema-emblem::before{inset:15px;border-radius:31px}body #splash .cinema-brand .navlogo{width:76px;height:76px}body #splash .cinema-brand h1{font-size:51px!important;letter-spacing:-2.7px!important}body #splash .cinema-brand .tag{font-size:8px!important;letter-spacing:2.4px!important}.cinema-edition{font-size:8px;letter-spacing:2.9px;top:calc(28px + env(safe-area-inset-top))}.cinema-footer{left:24px;right:24px;bottom:calc(25px + env(safe-area-inset-bottom))}.cinema-footer>span{font-size:7px;letter-spacing:1px}.cinema-brand{transform:translateY(-5%)!important}}
-@media(orientation:landscape) and (max-height:600px){.cinema-emblem{width:88px;height:88px;margin-bottom:18px}.cinema-emblem::before{inset:7px;border-radius:25px}body #splash .cinema-brand .navlogo{width:59px;height:59px}body #splash .cinema-brand h1{font-size:42px!important;margin-bottom:12px!important}.cinema-edition{top:18px}body #splash .cinema-brand .loadtrack{margin-top:22px}.cinema-footer{bottom:16px}}
-@media(prefers-reduced-motion:reduce){#splash.splash-cinema *,#splash.splash-cinema{animation:none!important;transition:none!important}.cinema-route,.cinema-route-glow{stroke-dashoffset:0!important}.cinema-map{opacity:.35}.cinema-emblem::before{transform:rotate(-12deg)}.cinema-traveler{display:none}}
+/* Original cinematic identity: six-second reveal, illuminated roads and cyan light. */
+body #splash.splash-cinema{position:fixed;inset:0;z-index:12000;display:grid;place-items:center;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 35%,#153d69,#050d1c 75%)!important;transition:opacity .65s ease,visibility .65s ease}
+body #splash.splash-cinema.done{opacity:0;visibility:hidden;pointer-events:none}
+body #splash .roads{position:absolute;inset:0;width:100%;height:100%;opacity:.8!important;transform-origin:50% 45%;animation:introMapReveal 6s ease-out both;pointer-events:none}
+#splash .road{fill:none;stroke:#284c72;stroke-width:2}
+#splash .road-secondary{fill:none;stroke:#1c3e63;stroke-width:1}
+#splash .road-grid{opacity:.9}
+body #splash .glowroute,body #splash .route-aura{fill:none;stroke:#44caff;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1100;stroke-dashoffset:1100;animation:introRoute 3.4s .05s cubic-bezier(.15,.55,.3,1) forwards!important}
+body #splash .glowroute{stroke-width:4;filter:drop-shadow(0 0 9px #00aaff) drop-shadow(0 0 22px #129dff)}
+#splash .route-aura{stroke-width:18;opacity:.32;filter:blur(12px)}
+#splash .road-traveler{filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 16px #38bdf8);animation:introParticle 1s .1s both}
+#splash .road-traveler.secondary{opacity:.7}
+#splash .intro-pulse{transform-origin:300px 360px;animation:introPulse 3s 1.3s both}
+.intro-horizon{position:absolute;left:-30%;right:-30%;height:1px;top:50%;background:linear-gradient(90deg,transparent,#50bfff88,transparent);filter:drop-shadow(0 0 12px #00aaff);transform:rotate(-30deg);opacity:0;animation:introHorizon 2.8s 1.25s both;pointer-events:none}
+.intro-flare{position:absolute;width:60vw;height:60vw;min-width:420px;min-height:420px;background:radial-gradient(ellipse,#c1f3ff22,#39bfff06 36%,transparent 68%);border-radius:50%;pointer-events:none;animation:introFlare 3s 1.28s both}
+body #splash .cinema-brand{position:relative;text-align:center;padding:35px!important;background:radial-gradient(ellipse,#09182de8,transparent 75%)!important;filter:drop-shadow(0 0 25px #168aff33)!important;z-index:2}
+.intro-emblem{position:relative;width:120px;height:120px;margin:auto}
+.intro-emblem::before{content:"";position:absolute;inset:4px;border:1px solid #45caff2b;border-radius:50%;box-shadow:0 0 65px #009dff1a;animation:introRing 2.5s 1.25s both}
+body #splash .cinema-brand .navlogo{display:block;width:110px!important;height:110px!important;margin:5px auto!important;filter:drop-shadow(0 0 22px #38bdf8)!important;animation:introLogo 1.2s 1.25s cubic-bezier(.16,.85,.25,1) both!important}
+.emblem-track{transform-origin:50% 50%;animation:introEmblemSpin 12s linear infinite}
+body #splash .cinema-brand h1{font-size:clamp(43px,9vw,76px)!important;font-weight:700;letter-spacing:-3px!important;line-height:1.15;color:white;margin:19px 0 14px!important;animation:introTitle 1.2s 1.65s both!important;text-shadow:0 0 35px #0e9fff22}
+body #splash .cinema-brand h1 span{color:#52caff!important;font-weight:500!important}
+body #splash .cinema-brand .tag{font-size:11px!important;line-height:1.6;letter-spacing:4px!important;color:#b9dfff!important;animation:introText 1s 2.5s both!important}
+body #splash .cinema-brand .loadtrack{height:3px;width:180px;background:#233b58;margin:32px auto 12px;border-radius:4px;overflow:hidden;animation:introText .8s 2.2s both!important}
+body #splash .cinema-brand .loadtrack i{display:block;height:100%;width:100%;transform-origin:left;background:#56d5ff!important;box-shadow:0 0 10px #44caff;animation:introLoad 5.8s cubic-bezier(.15,.5,.5,1) both!important}
+body #splash #introStatus{display:block;color:#a6c8e4!important;font-size:12px;letter-spacing:.3px;animation:introText 1s 2.8s both}
+.cinema-footer{position:absolute;left:26px;right:26px;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:center;gap:14px;animation:introText 1.3s .6s both}
+.cinema-footer>span,.cinema-footer small{font-size:10px;letter-spacing:1.4px;color:#7199bc}
+body #splash.splash-cinema #introSound{position:absolute;right:24px;bottom:calc(58px + env(safe-area-inset-bottom));display:grid;place-items:center;width:40px;height:40px;padding:0!important;border:1px solid #44caff33!important;border-radius:50%!important;background:#10284080!important;color:#a5dcff!important;font-size:18px;animation:introText 1s 2.3s both}
+@keyframes introMapReveal{from{opacity:0;transform:scale(1.11)}18%{opacity:.8}to{opacity:.8;transform:scale(1)}}
+@keyframes introRoute{to{stroke-dashoffset:0}}
+@keyframes introLogo{from{opacity:0;transform:translateY(15px) scale(.8)}to{opacity:1;transform:none}}
+@keyframes introTitle{from{opacity:0;transform:translateY(15px) scale(.94);filter:blur(7px)}to{opacity:1;transform:none;filter:none}}
+@keyframes introText{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes introLoad{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes introParticle{from{opacity:0}to{opacity:1}}
+@keyframes introPulse{0%{opacity:0;transform:scale(.3)}15%{opacity:1}to{opacity:.5;transform:scale(1.4)}}
+@keyframes introRing{0%{opacity:0;transform:scale(.65)}12%{opacity:1}to{opacity:.5;transform:scale(1.15)}}
+@keyframes introFlare{0%{opacity:0;transform:scale(.5)}8%{opacity:1}to{opacity:.3;transform:scale(1.5)}}
+@keyframes introHorizon{0%{opacity:0;transform:rotate(-30deg) scaleX(.1)}7%{opacity:.9}to{opacity:0;transform:rotate(-30deg) scaleX(1.3)}}
+@keyframes introEmblemSpin{to{transform:rotate(360deg)}}
+@media(max-width:600px){body #splash .cinema-brand{padding:30px 18px!important}body #splash .cinema-brand h1{font-size:clamp(43px,11vw,61px)!important;letter-spacing:-2.3px!important}body #splash .cinema-brand .tag{font-size:9px!important;letter-spacing:2.5px!important}.cinema-footer{left:20px;right:20px}.cinema-footer>span,.cinema-footer small{font-size:9px;letter-spacing:.8px}}
+@media(orientation:landscape) and (max-height:600px){.intro-emblem{width:85px;height:85px}body #splash .cinema-brand .navlogo{width:80px!important;height:80px!important;margin:2px auto!important}body #splash .cinema-brand h1{font-size:44px!important;margin:12px 0 9px!important}body #splash .cinema-brand .loadtrack{margin-top:22px}.cinema-footer{bottom:15px}}
+@media(prefers-reduced-motion:reduce){body #splash.splash-cinema,body #splash.splash-cinema *{animation:none!important;transition:none!important}body #splash .glowroute,body #splash .route-aura{stroke-dashoffset:0!important}.intro-horizon,.intro-flare,.intro-pulse,.road-traveler,.emblem-track{display:none!important}}
+body #journeyhub,body #routepreview,body #sheet{background:radial-gradient(ellipse at top left,#153d69f5,#09182df7 80%)!important;border-color:#45caff40!important;box-shadow:0 12px 42px #0005,0 0 28px #009fff08!important}
+body #mobilityWorkspace{background:radial-gradient(ellipse at 15% 0%,#153d69,#09182d 65%)!important;border-color:#44caff40!important}
+#mobilityWorkspace .mw-sidebar{background:linear-gradient(#102c4a,#081628)!important}
+#mobilityWorkspace .mw-hero{background:radial-gradient(ellipse at top right,#176fa0,#102d4e 75%)!important;border-color:#44caff45!important}
+#mobilityWorkspace .mw-module{background:linear-gradient(145deg,#1538587d,#0c21397d)!important;border-color:#437da333!important}
+#mobilityWorkspace .mw-module:hover{border-color:#52caff70!important;box-shadow:0 5px 25px #008dff12!important}
+#mobilityWorkspace .mw-module-icon{background:#44caff13!important;color:#73d3ff!important}
+body.navview #navhud{background:linear-gradient(135deg,#1261a3ed,#102c4af5)!important;border-color:#8adfff80!important}
+body.navview #tripstats{background:radial-gradient(ellipse at top,#153d69f5,#050d1cf5)!important;border-color:#45caff60!important}

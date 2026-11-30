@@ -49,7 +49,7 @@ shell.innerHTML=`
   </aside>
   <header id="masthead">
     <div class="wordmark"><img src="/assets/brand.svg" alt=""><span>Mulder<span>Nav</span><small>JOUW WERELD. ONDERWEG.</small></span></div>
-    <div class="masthead-right"><span class="edition">SIGNATURE <span>0.70</span></span><button id="identityShortcut" aria-label="Mijn account">${uiIcon('user')}</button></div>
+    <div class="masthead-right"><span class="edition">SIGNATURE <span>0.71</span></span><button id="identityShortcut" aria-label="Mijn account">${uiIcon('user')}</button></div>
   </header>
   <main id="journeyhub" aria-label="Plan jouw rit">
     <div class="journey-heading"><div class="eyebrow" id="journeyGreeting">GOED DAT JE ER BENT</div><h1>De wereld ligt<br>voor je<span>.</span></h1><p>Waar brengt vandaag je naartoe?</p></div>

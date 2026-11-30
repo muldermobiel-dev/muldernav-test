@@ -1,4 +1,10 @@
-# MulderNav 0.60 · Signature
+# MulderNav 0.71 · Cinematic Mobility
+
+The original six-second navy/cyan startup sequence and cinematic noise sweep, bass impact and tail are restored. Android includes a local copy of the same effect. Mute and replay remain available in Settings.
+
+The Mobility screens include route stops, cloud places/preferences, trip details/exports, nearby places, parking timers, community reports, company work orders, opt-in fleet location sharing, package administration and the Vision camera lab. Payments, official live traffic/speed cameras and validated lane/distance assistance are not connected.
+
+The Android update adds microphone permission requested when recording, the system file picker, local CSV/video export through Android's save picker, and native printing/PDF. Existing Android Auto source is retained; on-road/car-host behavior still requires device testing.
 
 The existing MulderNav test application, with one responsive interface for the web app and Android wrapper. Account, routing, Vision Pro, voice, trips and business APIs remain in place.
 
