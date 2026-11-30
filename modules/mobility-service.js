@@ -1,0 +1,239 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const DAY = 86400000;
+const UUID = /^[a-f0-9-]{36}$/i;
+const NAV_TYPES = ['car','foot','bike','truck','bus','van','motor','moped','camper','trailer','tractor','boat','inland'];
+const REPORTS = { hazard: 90, accident: 60, traffic: 30, roadworks: 240, closure: 120 };
+const FEATURES = ['vision','professional','fleet','business','trips'];
+const text = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+const coordinate = v => Array.isArray(v) && v.length >= 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Math.abs(v[0]) <= 180 && Math.abs(v[1]) <= 90;
+const finite = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+const error = (status, message) => { const e = new Error(message); e.status = status; throw e; };
+const digest = s => crypto.createHash('sha256').update(s).digest('hex');
+const uuid = () => crypto.randomUUID();
+const cleanPoint = p => ({ label: text(p?.label, 300), coords: coordinate(p?.coords) ? p.coords.slice(0, 2) : null });
+function distance(a, b) {
+  const r = Math.PI / 180, p1 = a[1] * r, p2 = b[1] * r;
+  const h = Math.sin((p2-p1)/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin((b[0]-a[0])*r/2)**2;
+  return 12742000 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0,1-h)));
+}
+function initialCatalog() {
+  return {
+    products: [
+      { id:'basic-car', name:'Auto', category:'car', priceCents:0, features:[], enabled:true },
+      { id:'basic-foot', name:'Wandelen', category:'foot', priceCents:0, features:[], enabled:true },
+      { id:'vision', name:'Vision Pro', category:'all', priceCents:null, features:['vision'], enabled:true },
+      ...Object.entries({truck:'Vrachtwagen',bus:'Bus',van:'Bestelbus',motor:'Motor',moped:'Brommer / scooter',camper:'Camper',trailer:'Auto met aanhanger',tractor:'Tractor',boat:'Recreatievaart',inland:'Binnenvaart',bike:'Fiets'}).map(([category,name])=>({id:'nav-'+category,name,category,priceCents:null,features:['professional'],enabled:true})),
+      { id:'business', name:'Business & Fleet', category:'business', priceCents:null, features:['business','fleet','trips'], enabled:true }
+    ],
+    themes: [{id:'blue',name:'Ocean',color:'#398ff6'},{id:'mint',name:'Emerald',color:'#16b88a'},{id:'purple',name:'Neon',color:'#a56bff'},{id:'orange',name:'Sunset',color:'#ff8a32'}],
+    currency:'EUR', checkoutAvailable:false
+  };
+}
+function emptyState() { return { schema:1, profiles:{}, trips:[], plans:[], reports:[], companies:[], members:[], invites:[], vehicles:[], positions:[], sharing:{}, parking:[], grants:[], coupons:[], audit:[], catalog:initialCatalog() }; }
+
+function createMobilityService({ users, jobs, persist, databaseAvailable = () => true, professionalAvailable = () => false, fetchImpl = (...args) => fetch(...args), now = () => Date.now() }) {
+  let state = emptyState();
+  const cache = new Map(), limits = new Map();
+  function load(saved) {
+    const fresh = emptyState();
+    for (const key of Object.keys(fresh)) if (saved && Object.hasOwn(saved,key) && typeof saved[key] === typeof fresh[key]) fresh[key] = saved[key];
+    fresh.catalog = { ...initialCatalog(), ...(saved?.catalog || {}), checkoutAvailable:false };
+    state = fresh;
+  }
+  const snapshot = () => state;
+  function requireUser(u) { if (!u || !users.has(u.id)) error(401,'Log in om dit met je account te gebruiken.'); return u; }
+  function requireDatabase() { if (!databaseAvailable()) error(503,'Opslaan in je account is tijdelijk niet beschikbaar.'); }
+  function admin(u) { requireUser(u); if (u.role !== 'admin') error(403,'Alleen de beheerder kan dit wijzigen.'); }
+  function member(u, companyId, manage = false) {
+    requireUser(u);
+    const m = state.members.find(x=>x.userId===u.id && x.companyId===companyId);
+    if (!m || (manage && !['owner','planner'].includes(m.role))) error(403,'Geen toegang tot dit bedrijf.');
+    return m;
+  }
+  function throttle(key, ms) { const last=limits.get(key)||0; if(now()-last<ms) error(429,'Wacht even voordat je dit opnieuw doet.'); limits.set(key,now()); if(limits.size>5000)for(const [k,v] of limits)if(now()-v>DAY)limits.delete(k); }
+  function entitlements(u) {
+    requireUser(u);
+    const grants=state.grants.filter(g=>g.userId===u.id&&g.expires>now()&&!g.revoked);
+    const features=u.role==='admin'?FEATURES:[...new Set(grants.flatMap(g=>g.features))];
+    const visionExpires=u.visionStarted?u.visionStarted+7*DAY:0;
+    if(visionExpires>now()&&!features.includes('vision'))features.push('vision');
+    return { features, grants, admin:u.role==='admin', vision:{active:features.includes('vision'),used:!!u.visionStarted,expires:visionExpires,days:7}, currency:'EUR',checkoutAvailable:false };
+  }
+  function allows(u,feature,category='all') {
+    if(!u)return false;
+    if(u.role==='admin')return true;
+    return state.grants.some(g=>g.userId===u.id&&!g.revoked&&g.expires>now()&&g.features.includes(feature)&&(g.category==='all'||category==='all'||g.category===category));
+  }
+  function requireConfiguredFeature(u,feature,companyId) {
+    const paid=state.catalog.products.some(p=>p.enabled&&p.priceCents>0&&p.features.includes(feature));
+    if(!paid||allows(u,feature))return;
+    const company=companyId&&state.companies.find(c=>c.id===companyId);
+    if(company&&allows(users.get(company.ownerId),feature))return;
+    error(403,'Voor deze functie is actieve toegang nodig. Neem contact op met je beheerder.');
+  }
+  function getProfile(u) { return state.profiles[u.id] || {settings:{},places:{favorites:[],recent:[]}}; }
+  function sanitizeProfile(b) {
+    const result={settings:{},places:{}};
+    const settings=b.settings||{};
+    for(const key of ['theme','vehicleIcon','mode','lightMode','voiceName','speechVoice'])if(typeof settings[key]==='string')result.settings[key]=text(settings[key],100);
+    for(const key of ['autoTrips','voiceEnabled','customVoice'])if(typeof settings[key]==='boolean')result.settings[key]=settings[key];
+    if(finite(settings.speechVolume,0,1))result.settings.speechVolume=settings.speechVolume;
+    if(settings.professional&&NAV_TYPES.includes(settings.professional.type)) {
+      const p=settings.professional; result.settings.professional={type:p.type,adr:!!p.adr};
+      for(const k of ['height','width','length','mass','axle'])if(finite(Number(p[k]),0,200))result.settings.professional[k]=Number(p[k]);
+    }
+    for(const key of ['home','work'])if(b.places?.[key]===null)result.places[key]=null;else if(b.places?.[key]){const p=cleanPoint(b.places[key]);if(p.label&&p.coords)result.places[key]=p;}
+    for(const key of ['favorites','recent'])if(Array.isArray(b.places?.[key]))result.places[key]=b.places[key].slice(0,key==='recent'?20:80).map(cleanPoint).filter(p=>p.label&&p.coords);
+    return result;
+  }
+  function tripRecord(u,b) {
+    if(!finite(b.start,0,now()+DAY)||!finite(b.end,b.start,now()+DAY)||b.end-b.start>31*DAY||!finite(b.meters,0,20000000))error(400,'Controleer datum, tijd en afstand van de rit.');
+    const r={id:UUID.test(b.id||'')?b.id:uuid(),userId:u.id,start:b.start,end:b.end,meters:b.meters,kind:b.kind==='Zakelijk'?'Zakelijk':'Privé',destination:text(b.destination,300),from:text(b.from,300),note:text(b.note,2000),vehicleId:text(b.vehicleId,36),source:['gps','manual','import'].includes(b.source)?b.source:'gps',updatedAt:now()};
+    for(const key of ['odoStart','odoEnd','fuelCost','rate','idleSeconds'])if(b[key]!==''&&b[key]!==null&&b[key]!==undefined){const value=Number(b[key]);if(!finite(value,0,key==='rate'?10:10000000))error(400,'Ongeldige kilometerstand of kosten.');r[key]=value;}
+    if(r.odoStart!==undefined&&r.odoEnd!==undefined&&r.odoEnd<r.odoStart)error(400,'De eindstand moet hoger zijn dan de beginstand.');
+    if(Array.isArray(b.track)){if(b.track.length>2000)error(400,'De route bevat te veel punten.');if(!b.track.every(coordinate))error(400,'Ongeldige routepunten.');r.track=b.track.map(p=>p.slice(0,2));}
+    return r;
+  }
+  function owned(array,u,id) { const r=array.find(x=>x.id===id&&x.userId===u.id);if(!r)error(404,'Niet gevonden in jouw account.');return r; }
+  function companyView(u,c) { const m=member(u,c.id),manage=['owner','planner'].includes(m.role);return {...c,role:m.role,members:state.members.filter(x=>x.companyId===c.id).map(x=>({userId:x.userId,role:x.role,name:users.get(x.userId)?.name||'Chauffeur'})),vehicles:state.vehicles.filter(x=>x.companyId===c.id),canManage:manage}; }
+  function publicReport(r,u) { return {id:r.id,type:r.type,note:r.note,coords:r.coords,createdAt:r.createdAt,expires:r.expires,confirmed:r.confirmations.length,mine:r.userId===u?.id,source:'community'}; }
+  async function nearby(b) {
+    const filters={parking:'["amenity"="parking"]',fuel:'["amenity"="fuel"]',charging:'["amenity"="charging_station"]',food:'["amenity"~"^(restaurant|fast_food|cafe)$"]',toilets:'["amenity"="toilets"]',camper:'["tourism"~"^(caravan_site|camp_site)$"]',marina:'["leisure"="marina"]'};
+    if(!coordinate(b.coords)||!Object.hasOwn(filters,b.category))error(400,'Kies een categorie en een geldige kaartlocatie.');
+    const radius=finite(b.radius,200,10000)?Math.round(b.radius):3000;
+    const key=[b.category,b.coords[0].toFixed(3),b.coords[1].toFixed(3),radius].join(':');
+    const cached=cache.get(key);if(cached&&now()-cached.time<5*60000)return {...cached.data,cached:true};
+    throttle('nearby:'+key,10000);
+    throttle('nearby-global',1000);
+    const q=`[out:json][timeout:12];nwr(around:${radius},${b.coords[1]},${b.coords[0]})${filters[b.category]};out center tags 100;`;
+    const res=await fetchImpl(process.env.OVERPASS_URL||'https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'MulderNav/0.70 (muldernav-test.onrender.com)'},body:new URLSearchParams({data:q}).toString(),signal:AbortSignal.timeout(16000)});
+    if(!res.ok)error(502,'De plaatsendienst is tijdelijk druk. Probeer het later opnieuw.');
+    const raw=await res.json();
+    const items=(raw.elements||[]).map(x=>{const p=x.center||x,t=x.tags||{},coords=[p.lon,p.lat];return {id:x.type+'/'+x.id,coords,name:text(t.name||t.brand||t.operator||({parking:'Parkeerplaats',charging:'Laadpunt',fuel:'Tankstation',food:'Eetgelegenheid',toilets:'Toilet',camper:'Camperplaats',marina:'Jachthaven'}[b.category])),address:text([t['addr:street'],t['addr:housenumber'],t['addr:city']].filter(Boolean).join(' ')),distance:coordinate(coords)?Math.round(distance(b.coords,coords)):Infinity,openingHours:text(t.opening_hours),fee:text(t.fee),maxHeight:text(t.maxheight),capacity:text(t.capacity),access:text(t.access),operator:text(t.operator),phone:text(t.phone||t['contact:phone']),website:/^https?:[/][/]/.test(t.website||'')?text(t.website,500):'',category:b.category};}).filter(x=>coordinate(x.coords)&&x.distance<=radius&&x.access!=='private').sort((a,b)=>a.distance-b.distance).slice(0,40);
+    const data={items,source:'OpenStreetMap',liveAvailability:false,updatedAt:now()};cache.set(key,{time:now(),data});if(cache.size>150)cache.delete(cache.keys().next().value);return data;
+  }
+  async function dispatch({path,method='GET',body:b={},user:u,query=new URLSearchParams()}) {
+    try {
+      if(path==='search'&&method==='GET') {
+        const q=text(query.get('q'),200);if(q.length<3)return {status:200,data:{items:[]}};
+        const key='search:'+q.toLowerCase(),cached=cache.get(key);if(cached&&now()-cached.time<30*60000)return {status:200,data:cached.data};
+        throttle('search-global',500);
+        const response=await fetchImpl('https://photon.komoot.io/api/?limit=6&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(10000)});
+        if(!response.ok)error(502,'De adresdienst is tijdelijk niet beschikbaar.');const raw=await response.json();
+        const data={items:(raw.features||[]).filter(f=>coordinate(f.geometry?.coordinates)).map(f=>({coords:f.geometry.coordinates.slice(0,2),label:[f.properties.name,f.properties.street,f.properties.housenumber,f.properties.city||f.properties.town||f.properties.village,f.properties.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}))};
+        cache.set(key,{time:now(),data});if(cache.size>200)cache.delete(cache.keys().next().value);return {status:200,data};
+      }
+      if(path==='capabilities'&&method==='GET')return {status:200,data:{version:'0.70',accountSync:databaseAvailable(),professionalRouting:professionalAvailable(),basicRouting:['car','foot','bike'],liveTraffic:false,liveSpeedCameras:false,parkingPayments:false,checkout:false,backgroundGPS:false,vision:{camera:true,dashcam:true,signScan:'experimental',laneWarning:false,distanceWarning:false}}};
+      if(path==='catalog'&&method==='GET')return {status:200,data:{...state.catalog,checkoutAvailable:false}};
+      if(path==='nearby'&&method==='POST')return {status:200,data:await nearby(b)};
+      if(path==='reports'&&method==='GET') {
+        const lon=Number(query.get('lon')),lat=Number(query.get('lat')),center=[lon,lat];if(!query.has('lon')||!query.has('lat')||!coordinate(center))error(400,'Kies een kaartlocatie.');
+        return {status:200,data:state.reports.filter(r=>r.expires>now()&&distance(center,r.coords)<30000).map(r=>publicReport(r,u)).slice(-150)};
+      }
+      requireUser(u);
+      if(path==='profile'&&method==='GET')return {status:200,data:getProfile(u)};
+      if(path==='entitlements'&&method==='GET')return {status:200,data:entitlements(u)};
+      if(path==='trips'&&method==='GET')return {status:200,data:state.trips.filter(x=>x.userId===u.id).sort((a,b)=>b.start-a.start)};
+      if(path==='plans'&&method==='GET')return {status:200,data:state.plans.filter(x=>x.userId===u.id).sort((a,b)=>b.updatedAt-a.updatedAt)};
+      if(path==='parking'&&method==='GET')return {status:200,data:state.parking.filter(x=>x.userId===u.id).sort((a,b)=>b.start-a.start).slice(0,100)};
+      if(path==='companies'&&method==='GET')return {status:200,data:state.companies.filter(c=>state.members.some(m=>m.userId===u.id&&m.companyId===c.id)).map(c=>companyView(u,c))};
+      if(path==='tracking'&&method==='GET')return {status:200,data:{enabled:!!state.sharing[u.id],position:state.positions.find(x=>x.userId===u.id)||null}};
+      if(path==='fleet'&&method==='GET') {const companyId=query.get('company');member(u,companyId,true);requireConfiguredFeature(u,'fleet',companyId);return {status:200,data:state.positions.filter(x=>x.companyId===companyId&&state.sharing[x.userId]).map(x=>({...x,name:users.get(x.userId)?.name||'Chauffeur',stale:now()-x.updatedAt>90000,status:now()-x.updatedAt>90000?'Geen recent signaal':x.speed===null?'Positie gedeeld':x.speed>1?'Onderweg':'Stilstaand'}))};}
+      if(path==='jobs'&&method==='GET') {const companyId=query.get('company');if(!companyId)return {status:200,data:jobs.filter(x=>x.driver===u.id)};const m=member(u,companyId);return {status:200,data:jobs.filter(x=>x.companyId===companyId&&(['owner','planner'].includes(m.role)||x.driver===u.id))};}
+      if(path==='admin'&&method==='GET') {admin(u);return {status:200,data:{catalog:state.catalog,users:[...users.values()].map(x=>({id:x.id,name:x.name,email:x.email,role:x.role})),grants:state.grants,coupons:state.coupons.map(({hash,...x})=>x),audit:state.audit.slice(-80)}};}
+      if(method!=='POST')error(405,'Deze actie wordt niet ondersteund.');
+      requireDatabase();
+      let result;
+      if(path==='profile') {
+        const clean=sanitizeProfile(b),previous=getProfile(u);state.profiles[u.id]={settings:{...previous.settings,...clean.settings},places:{...previous.places,...clean.places},updatedAt:now()};result=state.profiles[u.id];
+      } else if(path==='trip') {
+        requireConfiguredFeature(u,'trips');
+        const record=tripRecord(u,b),old=state.trips.find(x=>x.id===record.id);
+        if(old&&old.userId!==u.id)error(403,'Deze rit is van een ander account.');
+        if(old)Object.assign(old,record);else {if(state.trips.filter(x=>x.userId===u.id).length>=3000)error(400,'Exporteer je ritten voordat je meer opslaat.');state.trips.push(record);}result=record;
+      } else if(path==='trip-delete') {const record=owned(state.trips,u,b.id);state.trips=state.trips.filter(x=>x!==record);result={ok:true};
+      } else if(path==='plan') {
+        if(!Array.isArray(b.stops)||b.stops.length<2||b.stops.length>8)error(400,'Gebruik 2 tot 8 routepunten.');
+        const stops=b.stops.map(cleanPoint);if(stops.some(x=>!x.label||!x.coords))error(400,'Kies bij elk routepunt een gevonden adres.');
+        const old=b.id?owned(state.plans,u,b.id):null;
+        if(!old&&state.plans.filter(x=>x.userId===u.id).length>=100)error(400,'Je kunt maximaal 100 routes bewaren.');
+        const record={id:old?.id||uuid(),userId:u.id,name:text(b.name||stops.at(-1).label,100),stops,type:NAV_TYPES.includes(b.type)?b.type:'car',avoid:Array.isArray(b.avoid)?b.avoid.filter(x=>['motorway','toll','ferry'].includes(x)):[],updatedAt:now()};if(old)Object.assign(old,record);else state.plans.push(record);result=record;
+      } else if(path==='plan-delete') {const record=owned(state.plans,u,b.id);state.plans=state.plans.filter(x=>x!==record);result={ok:true};
+      } else if(path==='report') {
+        if(!Object.hasOwn(REPORTS,b.type)||!coordinate(b.coords))error(400,'Kies een melding en een locatie.');throttle('report:'+u.id,30000);
+        state.reports=state.reports.filter(r=>r.expires>now());const record={id:uuid(),userId:u.id,type:b.type,coords:b.coords.slice(0,2),note:text(b.note,300),createdAt:now(),expires:now()+REPORTS[b.type]*60000,confirmations:[]};state.reports.push(record);result=publicReport(record,u);
+      } else if(path==='report-confirm') {
+        const record=state.reports.find(x=>x.id===b.id&&x.expires>now());if(!record)error(404,'Deze melding is verlopen.');if(record.userId!==u.id&&!record.confirmations.includes(u.id))record.confirmations.push(u.id);result=publicReport(record,u);
+      } else if(path==='report-delete') {const record=state.reports.find(x=>x.id===b.id);if(!record)error(404,'Melding niet gevonden.');if(record.userId!==u.id&&u.role!=='admin')error(403,'Je kunt alleen je eigen melding verwijderen.');state.reports=state.reports.filter(x=>x!==record);result={ok:true};
+      } else if(path==='parking-start') {
+        if(!coordinate(b.coords)||!text(b.name))error(400,'Selecteer een parkeerlocatie.');
+        if(state.parking.some(x=>x.userId===u.id&&!x.end))error(409,'Stop eerst je huidige parkeertimer.');
+        const record={id:uuid(),userId:u.id,name:text(b.name),coords:b.coords.slice(0,2),start:now(),remindMinutes:finite(b.remindMinutes,1,1440)?b.remindMinutes:60,plate:text(b.plate,20),note:text(b.note,500),payment:false};state.parking.push(record);result=record;
+      } else if(path==='parking-stop') {const record=owned(state.parking,u,b.id);if(!record.end){record.end=now();record.note=text(b.note??record.note,500);}result=record;
+      } else if(path==='company') {
+        requireConfiguredFeature(u,'business');
+        if(!text(b.name,100))error(400,'Vul een bedrijfsnaam in.');
+        if(state.members.filter(x=>x.userId===u.id&&x.role==='owner').length>=5)error(400,'Je beheert al vijf bedrijven.');
+        const record={id:uuid(),name:text(b.name,100),ownerId:u.id,createdAt:now()};state.companies.push(record);state.members.push({companyId:record.id,userId:u.id,role:'owner'});result=companyView(u,record);
+      } else if(path==='invite') {
+        member(u,b.companyId,true);const code=crypto.randomBytes(7).toString('hex').toUpperCase();const record={id:uuid(),companyId:b.companyId,hash:digest(code),role:b.role==='planner'?'planner':'driver',createdAt:now(),expires:now()+7*DAY,uses:0};state.invites.push(record);result={code,expires:record.expires,role:record.role};
+      } else if(path==='join') {
+        throttle('join:'+u.id,2000);const invite=state.invites.find(x=>x.hash===digest(text(b.code,100).toUpperCase())&&x.expires>now()&&x.uses<30);if(!invite)error(400,'Deze bedrijfscode is ongeldig of verlopen.');
+        if(!state.members.some(x=>x.userId===u.id&&x.companyId===invite.companyId)){state.members.push({companyId:invite.companyId,userId:u.id,role:invite.role});invite.uses++;}result=companyView(u,state.companies.find(c=>c.id===invite.companyId));
+      } else if(path==='vehicle') {
+        member(u,b.companyId,true);if(!text(b.name,100)||!NAV_TYPES.includes(b.type))error(400,'Vul een naam en voertuigtype in.');
+        const old=b.id?state.vehicles.find(x=>x.id===b.id&&x.companyId===b.companyId):null;if(b.id&&!old)error(404,'Voertuig niet gevonden.');
+        const record={id:old?.id||uuid(),companyId:b.companyId,name:text(b.name,100),plate:text(b.plate,20).toUpperCase(),type:b.type,odometer:finite(Number(b.odometer),0,10000000)?Number(b.odometer):0,maintenanceAt:finite(Number(b.maintenanceAt),0,10000000)?Number(b.maintenanceAt):0,note:text(b.note,500),updatedAt:now()};if(old)Object.assign(old,record);else state.vehicles.push(record);result=record;
+      } else if(path==='sharing') {
+        state.positions=state.positions.filter(x=>x.userId!==u.id);
+        if(b.enabled){member(u,b.companyId);state.sharing[u.id]={companyId:b.companyId,enabledAt:now()};}else delete state.sharing[u.id];result={enabled:!!state.sharing[u.id]};
+      } else if(path==='position') {
+        const consent=state.sharing[u.id];if(!consent)error(403,'Zet het delen van je locatie eerst zelf aan.');member(u,consent.companyId);
+        if(!coordinate(b.coords)||!finite(b.accuracy,0,20000)||!finite(b.timestamp,now()-90000,now()+10000))error(400,'Geen recente, geldige GPS-positie ontvangen.');
+        const vehicle=b.vehicleId?state.vehicles.find(x=>x.id===b.vehicleId&&x.companyId===consent.companyId):null;if(b.vehicleId&&!vehicle)error(400,'Kies een voertuig uit dit bedrijf.');requireConfiguredFeature(u,'fleet',consent.companyId);
+        throttle('position:'+u.id,4000);const record={userId:u.id,companyId:consent.companyId,coords:b.coords.slice(0,2),accuracy:b.accuracy,speed:finite(b.speed,0,120)?b.speed:null,heading:finite(b.heading,0,360)?b.heading:null,vehicleId:vehicle?.id||null,updatedAt:b.timestamp};state.positions=state.positions.filter(x=>x.userId!==u.id);state.positions.push(record);result={ok:true,updatedAt:record.updatedAt};
+      } else if(path==='job') {
+        requireConfiguredFeature(u,'business',b.companyId);
+        member(u,b.companyId,true);member(u,b.companyId);if(!state.members.some(x=>x.companyId===b.companyId&&x.userId===b.driver))error(400,'Kies een chauffeur uit dit bedrijf.');
+        if(!text(b.details?.Klant)||!text(b.details?.['Laadadres / werkadres']))error(400,'Klant en werkadres zijn verplicht.');
+        const old=b.id?jobs.find(x=>x.id===b.id&&x.companyId===b.companyId):null;if(b.id&&!old)error(404,'Werkbon niet gevonden.');if(old&&old.status!=='Toegewezen')error(409,'Een geaccepteerde werkbon kun je niet meer wijzigen.');
+        const allowed=['Klant','Contactpersoon','Telefoon','Referentie','Laadadres / werkadres','Losadres (optioneel)','Datum en tijd','Lostijd','Werkzaamheden / lading','Gewicht','Voertuig','Instructies'];
+        const record={id:old?.id||uuid(),companyId:b.companyId,driver:b.driver,details:Object.fromEntries(allowed.filter(k=>b.details[k]).map(k=>[k,text(b.details[k],k==='Instructies'?2000:500)])),status:'Toegewezen',createdAt:old?.createdAt||now(),updatedAt:now()};if(old)Object.assign(old,record);else jobs.push(record);result=record;
+      } else if(path==='admin-catalog') {
+        admin(u);const product=state.catalog.products.find(x=>x.id===b.id);if(!product)error(404,'Pakket niet gevonden.');
+        if(['basic-car','basic-foot'].includes(product.id)&&b.priceCents!==0)error(400,'Auto en wandelen blijven gratis.');
+        if(b.priceCents!==null&&!Number.isInteger(b.priceCents)||b.priceCents!==null&&!finite(b.priceCents,0,9999999))error(400,'Gebruik een geldig bedrag in centen.');
+        product.priceCents=b.priceCents;product.name=text(b.name||product.name,100);product.enabled=typeof b.enabled==='boolean'?b.enabled:product.enabled;result=product;
+      } else if(path==='admin-grant') {
+        admin(u);if(!users.has(b.userId)||!Array.isArray(b.features)||!b.features.length||!b.features.every(x=>FEATURES.includes(x))||!finite(b.expires,now()+60000,now()+5*365*DAY))error(400,'Kies een account, functies en einddatum.');
+        const record={id:uuid(),userId:b.userId,features:[...new Set(b.features)],expires:b.expires,createdAt:now(),category:NAV_TYPES.includes(b.category)?b.category:'all',by:u.id};state.grants.push(record);state.audit.push({by:u.id,action:'grant',userId:b.userId,at:now(),features:record.features});result=record;
+      } else if(path==='admin-coupon') {
+        admin(u);const code=text(b.code,60).toUpperCase();if(code.length<6||!finite(b.days,1,365)||!Number.isInteger(b.uses)||!finite(b.uses,1,1000)||!Array.isArray(b.features)||!b.features.length||!b.features.every(x=>FEATURES.includes(x)))error(400,'Gebruik een code van 6 tekens, geldige functies, dagen en aantal.');
+        if(state.coupons.some(x=>x.hash===digest(code)))error(409,'Deze code bestaat al.');const record={id:uuid(),hash:digest(code),name:text(b.name||code.slice(0,3)+'…',80),features:b.features,days:b.days,maxUses:b.uses,usedBy:[],expires:now()+365*DAY,createdAt:now()};state.coupons.push(record);result={id:record.id,name:record.name};
+      } else if(path==='redeem') {
+        throttle('redeem:'+u.id,3000);const coupon=state.coupons.find(x=>x.hash===digest(text(b.code,60).toUpperCase())&&x.expires>now());if(!coupon||coupon.usedBy.length>=coupon.maxUses||coupon.usedBy.includes(u.id))error(400,'Deze code is ongeldig, gebruikt of verlopen.');
+        const grant={id:uuid(),userId:u.id,features:coupon.features,createdAt:now(),expires:now()+coupon.days*DAY,category:'all',by:'code'};coupon.usedBy.push(u.id);state.grants.push(grant);result=entitlements(u);
+      } else error(404,'Functie niet gevonden.');
+      await persist();return {status:200,data:result};
+    } catch(e) {if(!e.status)console.warn('Mobility operation failed:',e.name);return {status:e.status||503,data:{error:e.status?e.message:'Opslaan is niet gelukt. Probeer het opnieuw.'}};}
+  }
+  function stopSharing(userId) { delete state.sharing[userId];state.positions=state.positions.filter(x=>x.userId!==userId); }
+  // Writes are serialized so a failed database write can be rolled back without
+  // overwriting another driver's concurrent changes.
+  let writes=Promise.resolve();
+  function handle(ctx) {
+    if(ctx.method!=='POST'||ctx.path==='nearby')return dispatch(ctx);
+    const operation=writes.catch(()=>{}).then(async()=>{
+      const before=structuredClone(state),jobsBefore=structuredClone(jobs);
+      const result=await dispatch(ctx);
+      if(result.status>=500){state=before;jobs.splice(0,jobs.length,...jobsBefore);}
+      return result;
+    });
+    writes=operation;return operation;
+  }
+  return {load,snapshot,handle,entitlements,allows,stopSharing};
+}
+
+module.exports={createMobilityService,distance,coordinate,initialCatalog};
