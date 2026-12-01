@@ -137,3 +137,106 @@ test('camera scan finds a red-ring candidate and never accepts arbitrary OCR dig
   assert.deepEqual(speedCandidate(' 50\n',90),{value:50,confidence:90});
   assert.equal(speedCandidate('500',99),null);assert.equal(speedCandidate('50 80',99),null);assert.equal(speedCandidate('80',30),null);
 });
+
+const proofImage='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+async function teamFixture(){
+  const f=fixture(),company=(await f.call(f.owner,'company',{name:'Team'})).data;
+  const invite=(await f.call(f.owner,'invite',{companyId:company.id})).data;
+  await f.call(f.driver,'join',{code:invite.code});
+  const job=(await f.call(f.owner,'job',{companyId:company.id,driver:f.driver.id,details:{Klant:'Customer','Laadadres / werkadres':'Test street',Referentie:'REF1'}})).data;
+  return {...f,company,job};
+}
+test('work-order steps are sequential, audited and require the assigned driver and proof',async()=>{
+  const f=await teamFixture();
+  assert.equal((await f.call(f.owner,'job-status',{id:f.job.id,status:'Geaccepteerd'})).status,403);
+  assert.equal((await f.call(f.other,'job-note',{id:f.job.id,note:'Outsider'})).status,403);
+  assert.equal((await f.call(f.driver,'job-status',{id:f.job.id,status:'Uitgevoerd'})).status,409);
+  assert.equal((await f.call(f.driver,'job-proof',{id:f.job.id,signer:'Receiver',signature:proofImage})).status,409);
+  const accepts=await Promise.all([f.call(f.driver,'job-status',{id:f.job.id,status:'Geaccepteerd'}),f.call(f.driver,'job-status',{id:f.job.id,status:'Geaccepteerd'})]);
+  assert.deepEqual(accepts.map(r=>r.status).sort(),[200,409]);
+  f.advance(60000);await f.call(f.driver,'job-status',{id:f.job.id,status:'Aangekomen'});
+  await f.call(f.driver,'job-note',{id:f.job.id,note:'Unloading agreed'});
+  f.advance(60000);await f.call(f.driver,'job-status',{id:f.job.id,status:'Uitgevoerd'});
+  assert.equal((await f.call(f.driver,'job-status',{id:f.job.id,status:'Afgerond'})).status,400);
+  const signed=await f.call(f.driver,'job-proof',{id:f.job.id,signer:'Receiver',notes:'Delivered',signature:proofImage,photo:proofImage});
+  assert.equal(signed.status,200);assert.equal(signed.data.proof.signedAt,new Date(f.clock()).toISOString());
+  assert.equal((await f.call(f.driver,'job-proof',{id:f.job.id,signer:'Replacement',signature:proofImage})).status,409);
+  const done=await f.call(f.driver,'job-status',{id:f.job.id,status:'Afgerond'});
+  assert.equal(done.status,200);assert.deepEqual(done.data.history.map(h=>h.type),['created','status','status','note','status','proof','status']);
+  assert.equal(done.data.history.at(-1).name,'Driver');
+  assert.equal((await f.call(f.driver,'job-status',{id:f.job.id})).status,409);
+  assert.equal((await f.call(f.driver,'jobs')).data[0].status,'Afgerond');
+  assert.equal((await f.call(f.driver,'job-note',{id:f.job.id,note:'Too late'})).status,409);
+});
+test('only planners can cancel open work, and an offboarded member stops sharing',async()=>{
+  const f=await teamFixture();
+  await f.call(f.driver,'sharing',{enabled:true,companyId:f.company.id});
+  await f.call(f.driver,'position',{coords:[5,52],accuracy:8,timestamp:f.clock()});
+  assert.equal((await f.call(f.owner,'member-remove',{companyId:f.company.id,userId:f.driver.id})).status,409);
+  assert.equal((await f.call(f.driver,'job-cancel',{id:f.job.id,reason:'Not allowed'})).status,403);
+  assert.equal((await f.call(f.owner,'job-cancel',{id:f.job.id,reason:''})).status,400);
+  const cancelled=await f.call(f.owner,'job-cancel',{id:f.job.id,reason:'Customer cancelled'});
+  assert.equal(cancelled.data.status,'Geannuleerd');assert.equal(cancelled.data.history.at(-1).note,'Customer cancelled');
+  assert.equal((await f.call(f.driver,'job-status',{id:f.job.id,status:'Geaccepteerd'})).status,409);
+  assert.equal((await f.call(f.owner,'member-remove',{companyId:f.company.id,userId:f.driver.id})).status,200);
+  assert.equal((await f.call(f.driver,'tracking')).data.enabled,false);
+  assert.deepEqual((await f.call(f.owner,'fleet',undefined,{company:f.company.id})).data,[]);
+  assert.equal((await f.call(f.driver,'jobs',undefined,{company:f.company.id})).status,403);
+});
+test('owner controls planner roles and invitation codes are single-use and revocable',async()=>{
+  const f=await teamFixture();
+  assert.equal((await f.call(f.driver,'member-role',{companyId:f.company.id,userId:f.driver.id,role:'planner'})).status,403);
+  assert.equal((await f.call(f.owner,'member-role',{companyId:f.company.id,userId:f.owner.id,role:'driver'})).status,400);
+  await f.call(f.owner,'member-role',{companyId:f.company.id,userId:f.driver.id,role:'planner'});
+  assert.equal((await f.call(f.driver,'invite',{companyId:f.company.id,role:'planner'})).status,403);
+  const invite=(await f.call(f.driver,'invite',{companyId:f.company.id,role:'driver'})).data;
+  assert.equal(invite.maxUses,1);assert.equal((await f.call(f.other,'join',{code:invite.code})).status,200);
+  const invitations=(await f.call(f.owner,'invites',undefined,{company:f.company.id})).data;
+  assert.equal(invitations.find(x=>x.id===invite.id).active,false);assert.equal(invitations[0].hash,undefined);
+  const next=(await f.call(f.owner,'invite',{companyId:f.company.id})).data;
+  await f.call(f.owner,'invite-revoke',{companyId:f.company.id,id:next.id});
+  f.advance(3000);assert.equal((await f.call(f.other,'join',{code:next.code})).status,400);
+});
+test('expenses use integer cents, private photos and account-owned linked trips',async()=>{
+  const f=fixture(),trip=(await f.call(f.owner,'trip',{start:f.clock()-60000,end:f.clock(),meters:1234})).data;
+  const expense={date:'2026-11-30',amountCents:1234,category:'fuel',vendor:'Station',kind:'Zakelijk',tripId:trip.id,receipt:proofImage,note:'Receipt'};
+  assert.equal((await f.call(null,'expense',expense)).status,401);
+  assert.equal((await f.call(f.other,'expense',expense)).status,400);
+  for(const change of [{amountCents:12.34},{amountCents:-1},{date:'2026-02-30'},{category:'made-up'},{receipt:'data:image/svg+xml;base64,AAAA'}])assert.equal((await f.call(f.owner,'expense',{...expense,...change})).status,400);
+  const saved=await f.call(f.owner,'expense',expense);assert.equal(saved.status,200);
+  const list=(await f.call(f.owner,'expenses')).data;assert.equal(list[0].amountCents,1234);assert.equal(list[0].hasReceipt,true);assert.equal(list[0].receipt,undefined);
+  assert.deepEqual((await f.call(f.other,'expenses')).data,[]);
+  assert.equal((await f.call(f.other,'expense',undefined,{id:saved.data.id})).status,404);
+  assert.equal((await f.call(f.other,'expense-delete',{id:saved.data.id})).status,404);
+  assert.equal((await f.call(f.owner,'expense',{...saved.data,receipt:null})).data.receipt,'');
+  await f.call(f.owner,'trip-delete',{id:trip.id});assert.equal((await f.call(f.owner,'expenses')).data[0].tripId,null);
+});
+test('trip deletion cannot be resurrected by another device and is idempotent',async()=>{
+  const f=fixture(),trip=(await f.call(f.owner,'trip',{start:f.clock()-60000,end:f.clock(),meters:1000})).data;
+  assert.equal((await f.call(f.owner,'trip-delete',{id:trip.id})).status,200);
+  assert.equal((await f.call(f.owner,'trip-delete',{id:trip.id})).status,200);
+  assert.equal((await f.call(f.owner,'trip',{...trip,meters:2000})).status,409);
+  assert.equal((await f.call(f.other,'trip-delete',{id:trip.id})).status,404);
+  assert.deepEqual((await f.call(f.owner,'trips')).data,[]);
+  assert.equal((await f.call(f.owner,'trip-deletions')).data[0].id,trip.id);
+  assert.deepEqual((await f.call(f.other,'trip-deletions')).data,[]);
+});
+test('revoking access or a code takes effect immediately and cannot be done by drivers',async()=>{
+  const f=fixture(),grant=(await f.call(f.admin,'admin-grant',{userId:f.owner.id,features:['professional'],expires:f.clock()+86400000})).data;
+  assert.equal((await f.call(f.owner,'admin-grant-revoke',{id:grant.id})).status,403);
+  await f.call(f.admin,'admin-grant-revoke',{id:grant.id});assert.equal(f.service.allows(f.owner,'professional'),false);
+  const code=(await f.call(f.admin,'admin-coupon',{code:'REVOKEME',days:7,uses:2,features:['vision']})).data;
+  await f.call(f.admin,'admin-coupon-revoke',{id:code.id});assert.equal((await f.call(f.owner,'redeem',{code:'REVOKEME'})).status,400);
+});
+test('failed validation and database writes preserve existing GPS consent and receipt data',async()=>{
+  const f=await teamFixture();
+  await f.call(f.driver,'sharing',{enabled:true,companyId:f.company.id});
+  await f.call(f.driver,'position',{coords:[5,52],accuracy:8,timestamp:f.clock()});
+  assert.equal((await f.call(f.driver,'sharing',{enabled:true,companyId:'wrong-team'})).status,403);
+  assert.deepEqual((await f.call(f.driver,'tracking')).data.position.coords,[5,52]);
+  const expense={date:'2026-11-30',amountCents:1000,category:'parking',vendor:'Garage',receipt:proofImage};
+  const record=(await f.call(f.owner,'expense',expense)).data;
+  f.fail(true);assert.equal((await f.call(f.owner,'expense',{...record,amountCents:2000})).status,503);f.fail(false);
+  assert.equal((await f.call(f.owner,'expense',undefined,{id:record.id})).data.amountCents,1000);
+  const next=fixture();next.service.load(structuredClone(f.service.snapshot()));assert.equal((await next.call(next.owner,'expenses')).data.length,1);
+});

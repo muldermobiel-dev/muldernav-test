@@ -6,6 +6,8 @@ const UUID = /^[a-f0-9-]{36}$/i;
 const NAV_TYPES = ['car','foot','bike','truck','bus','van','motor','moped','camper','trailer','tractor','boat','inland'];
 const REPORTS = { hazard: 90, accident: 60, traffic: 30, roadworks: 240, closure: 120 };
 const FEATURES = ['vision','professional','fleet','business','trips'];
+const JOB_STATES = ['Toegewezen','Geaccepteerd','Aangekomen','Uitgevoerd','Afgerond'];
+const EXPENSE_TYPES = ['fuel','charging','parking','toll','maintenance','other'];
 const text = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const coordinate = v => Array.isArray(v) && v.length >= 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Math.abs(v[0]) <= 180 && Math.abs(v[1]) <= 90;
 const finite = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -31,7 +33,7 @@ function initialCatalog() {
     currency:'EUR', checkoutAvailable:false
   };
 }
-function emptyState() { return { schema:1, profiles:{}, trips:[], plans:[], reports:[], companies:[], members:[], invites:[], vehicles:[], positions:[], sharing:{}, parking:[], grants:[], coupons:[], audit:[], catalog:initialCatalog() }; }
+function emptyState() { return { schema:2, profiles:{}, trips:[], tripDeletes:[], expenses:[], plans:[], reports:[], companies:[], members:[], invites:[], vehicles:[], positions:[], sharing:{}, parking:[], grants:[], coupons:[], audit:[], catalog:initialCatalog() }; }
 
 function createMobilityService({ users, jobs, persist, databaseAvailable = () => true, professionalAvailable = () => false, fetchImpl = (...args) => fetch(...args), now = () => Date.now() }) {
   let state = emptyState();
@@ -80,6 +82,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
     for(const key of ['theme','vehicleIcon','mode','lightMode','voiceName','speechVoice'])if(typeof settings[key]==='string')result.settings[key]=text(settings[key],100);
     for(const key of ['autoTrips','voiceEnabled','customVoice'])if(typeof settings[key]==='boolean')result.settings[key]=settings[key];
     if(finite(settings.speechVolume,0,1))result.settings.speechVolume=settings.speechVolume;
+    if(finite(settings.kmRate,0,10))result.settings.kmRate=settings.kmRate;
     if(settings.professional&&NAV_TYPES.includes(settings.professional.type)) {
       const p=settings.professional; result.settings.professional={type:p.type,adr:!!p.adr};
       for(const k of ['height','width','length','mass','axle'])if(finite(Number(p[k]),0,200))result.settings.professional[k]=Number(p[k]);
@@ -98,6 +101,19 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
   }
   function owned(array,u,id) { const r=array.find(x=>x.id===id&&x.userId===u.id);if(!r)error(404,'Niet gevonden in jouw account.');return r; }
   function companyView(u,c) { const m=member(u,c.id),manage=['owner','planner'].includes(m.role);return {...c,role:m.role,members:state.members.filter(x=>x.companyId===c.id).map(x=>({userId:x.userId,role:x.role,name:users.get(x.userId)?.name||'Chauffeur'})),vehicles:state.vehicles.filter(x=>x.companyId===c.id),canManage:manage}; }
+  function companyOwner(u,companyId) { const m=member(u,companyId);if(m.role!=='owner')error(403,'Alleen de eigenaar kan teamrechten wijzigen.');return m; }
+  function jobAccess(u,id,manage=false) {
+    const job=jobs.find(x=>x.id===id);if(!job)error(404,'Werkbon niet gevonden.');
+    if(job.companyId){const m=member(u,job.companyId);if(manage&&!['owner','planner'].includes(m.role))error(403,'Geen planningsrechten.');if(!manage&&job.driver!==u.id&&!['owner','planner'].includes(m.role))error(403,'Geen toegang tot deze werkbon.');}
+    else if(manage?u.role!=='admin':job.driver!==u.id&&u.role!=='admin')error(403,'Geen toegang tot deze werkbon.');
+    return job;
+  }
+  function jobEvent(job,u,type,note='') {
+    job.updatedAt=now();job.history ||= [];
+    job.history.push({id:uuid(),type,by:u.id,name:u.name,at:now(),status:job.status,note:text(note,1000)});
+    job.history=job.history.slice(-100);
+  }
+  const image = value => typeof value==='string' && value.length<=130000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
   function publicReport(r,u) { return {id:r.id,type:r.type,note:r.note,coords:r.coords,createdAt:r.createdAt,expires:r.expires,confirmed:r.confirmations.length,mine:r.userId===u?.id,source:'community'}; }
   async function nearby(b) {
     const filters={parking:'["amenity"="parking"]',fuel:'["amenity"="fuel"]',charging:'["amenity"="charging_station"]',food:'["amenity"~"^(restaurant|fast_food|cafe)$"]',toilets:'["amenity"="toilets"]',camper:'["tourism"~"^(caravan_site|camp_site)$"]',marina:'["leisure"="marina"]'};
@@ -108,7 +124,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
     throttle('nearby:'+key,10000);
     throttle('nearby-global',1000);
     const q=`[out:json][timeout:12];nwr(around:${radius},${b.coords[1]},${b.coords[0]})${filters[b.category]};out center tags 100;`;
-    const res=await fetchImpl(process.env.OVERPASS_URL||'https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'MulderNav/0.71 (muldernav-test.onrender.com)'},body:new URLSearchParams({data:q}).toString(),signal:AbortSignal.timeout(16000)});
+    const res=await fetchImpl(process.env.OVERPASS_URL||'https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'MulderNav/0.72 (muldernav-test.onrender.com)'},body:new URLSearchParams({data:q}).toString(),signal:AbortSignal.timeout(16000)});
     if(!res.ok)error(502,'De plaatsendienst is tijdelijk druk. Probeer het later opnieuw.');
     const raw=await res.json();
     const items=(raw.elements||[]).map(x=>{const p=x.center||x,t=x.tags||{},coords=[p.lon,p.lat];return {id:x.type+'/'+x.id,coords,name:text(t.name||t.brand||t.operator||({parking:'Parkeerplaats',charging:'Laadpunt',fuel:'Tankstation',food:'Eetgelegenheid',toilets:'Toilet',camper:'Camperplaats',marina:'Jachthaven'}[b.category])),address:text([t['addr:street'],t['addr:housenumber'],t['addr:city']].filter(Boolean).join(' ')),distance:coordinate(coords)?Math.round(distance(b.coords,coords)):Infinity,openingHours:text(t.opening_hours),fee:text(t.fee),maxHeight:text(t.maxheight),capacity:text(t.capacity),access:text(t.access),operator:text(t.operator),phone:text(t.phone||t['contact:phone']),website:/^https?:[/][/]/.test(t.website||'')?text(t.website,500):'',category:b.category};}).filter(x=>coordinate(x.coords)&&x.distance<=radius&&x.access!=='private').sort((a,b)=>a.distance-b.distance).slice(0,40);
@@ -125,7 +141,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
         const data={items:(raw.features||[]).filter(f=>coordinate(f.geometry?.coordinates)).map(f=>({coords:f.geometry.coordinates.slice(0,2),label:[f.properties.name,f.properties.street,f.properties.housenumber,f.properties.city||f.properties.town||f.properties.village,f.properties.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}))};
         cache.set(key,{time:now(),data});if(cache.size>200)cache.delete(cache.keys().next().value);return {status:200,data};
       }
-      if(path==='capabilities'&&method==='GET')return {status:200,data:{version:'0.71',accountSync:databaseAvailable(),professionalRouting:professionalAvailable(),basicRouting:['car','foot','bike'],liveTraffic:false,liveSpeedCameras:false,parkingPayments:false,checkout:false,backgroundGPS:false,vision:{camera:true,dashcam:true,signScan:'experimental',laneWarning:false,distanceWarning:false}}};
+      if(path==='capabilities'&&method==='GET')return {status:200,data:{version:'0.72',accountSync:databaseAvailable(),professionalRouting:professionalAvailable(),basicRouting:['car','foot','bike'],liveTraffic:false,liveSpeedCameras:false,parkingPayments:false,checkout:false,backgroundGPS:false,vision:{camera:true,dashcam:true,signScan:'experimental',laneWarning:false,distanceWarning:false}}};
       if(path==='catalog'&&method==='GET')return {status:200,data:{...state.catalog,checkoutAvailable:false}};
       if(path==='nearby'&&method==='POST')return {status:200,data:await nearby(b)};
       if(path==='reports'&&method==='GET') {
@@ -136,9 +152,13 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
       if(path==='profile'&&method==='GET')return {status:200,data:getProfile(u)};
       if(path==='entitlements'&&method==='GET')return {status:200,data:entitlements(u)};
       if(path==='trips'&&method==='GET')return {status:200,data:state.trips.filter(x=>x.userId===u.id).sort((a,b)=>b.start-a.start)};
+      if(path==='trip-deletions'&&method==='GET')return {status:200,data:state.tripDeletes.filter(x=>x.userId===u.id)};
+      if(path==='expenses'&&method==='GET')return {status:200,data:state.expenses.filter(x=>x.userId===u.id).sort((a,b)=>b.date.localeCompare(a.date)).map(({receipt,...record})=>({...record,hasReceipt:!!receipt}))};
+      if(path==='expense'&&method==='GET')return {status:200,data:owned(state.expenses,u,query.get('id'))};
       if(path==='plans'&&method==='GET')return {status:200,data:state.plans.filter(x=>x.userId===u.id).sort((a,b)=>b.updatedAt-a.updatedAt)};
       if(path==='parking'&&method==='GET')return {status:200,data:state.parking.filter(x=>x.userId===u.id).sort((a,b)=>b.start-a.start).slice(0,100)};
       if(path==='companies'&&method==='GET')return {status:200,data:state.companies.filter(c=>state.members.some(m=>m.userId===u.id&&m.companyId===c.id)).map(c=>companyView(u,c))};
+      if(path==='invites'&&method==='GET'){const companyId=query.get('company');member(u,companyId,true);return {status:200,data:state.invites.filter(x=>x.companyId===companyId).map(({hash,...invite})=>({...invite,active:!invite.revoked&&invite.expires>now()&&invite.uses<(invite.maxUses||30)})).slice(-30).reverse()};}
       if(path==='tracking'&&method==='GET')return {status:200,data:{enabled:!!state.sharing[u.id],position:state.positions.find(x=>x.userId===u.id)||null}};
       if(path==='fleet'&&method==='GET') {const companyId=query.get('company');member(u,companyId,true);requireConfiguredFeature(u,'fleet',companyId);return {status:200,data:state.positions.filter(x=>x.companyId===companyId&&state.sharing[x.userId]).map(x=>({...x,name:users.get(x.userId)?.name||'Chauffeur',stale:now()-x.updatedAt>90000,status:now()-x.updatedAt>90000?'Geen recent signaal':x.speed===null?'Positie gedeeld':x.speed>1?'Onderweg':'Stilstaand'}))};}
       if(path==='jobs'&&method==='GET') {const companyId=query.get('company');if(!companyId)return {status:200,data:jobs.filter(x=>x.driver===u.id)};const m=member(u,companyId);return {status:200,data:jobs.filter(x=>x.companyId===companyId&&(['owner','planner'].includes(m.role)||x.driver===u.id))};}
@@ -151,9 +171,28 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
       } else if(path==='trip') {
         requireConfiguredFeature(u,'trips');
         const record=tripRecord(u,b),old=state.trips.find(x=>x.id===record.id);
+        if(state.tripDeletes.some(x=>x.id===record.id&&x.userId===u.id))error(409,'Deze rit is verwijderd. Voeg zo nodig een nieuwe rit toe.');
         if(old&&old.userId!==u.id)error(403,'Deze rit is van een ander account.');
         if(old)Object.assign(old,record);else {if(state.trips.filter(x=>x.userId===u.id).length>=3000)error(400,'Exporteer je ritten voordat je meer opslaat.');state.trips.push(record);}result=record;
-      } else if(path==='trip-delete') {const record=owned(state.trips,u,b.id);state.trips=state.trips.filter(x=>x!==record);result={ok:true};
+      } else if(path==='trip-delete') {
+        if(!UUID.test(b.id||''))error(400,'Ongeldige rit.');
+        const record=state.trips.find(t=>t.id===b.id);if(record&&record.userId!==u.id)error(404,'Niet gevonden in jouw account.');
+        if(!record&&!state.tripDeletes.some(t=>t.id===b.id&&t.userId===u.id))error(404,'Niet gevonden in jouw account.');
+        state.trips=state.trips.filter(x=>x!==record);if(!state.tripDeletes.some(x=>x.id===b.id&&x.userId===u.id))state.tripDeletes.push({id:b.id,userId:u.id,deletedAt:now()});
+        for(const expense of state.expenses)if(expense.userId===u.id&&expense.tripId===b.id)expense.tripId=null;result={ok:true};
+      } else if(path==='expense') {
+        requireConfiguredFeature(u,'trips');
+        const old=b.id?owned(state.expenses,u,b.id):null;
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')||!Number.isFinite(Date.parse(b.date))||new Date(b.date).toISOString().slice(0,10)!==b.date||!Number.isInteger(b.amountCents)||!finite(b.amountCents,1,100000000)||!EXPENSE_TYPES.includes(b.category)||!text(b.vendor,100))error(400,'Controleer datum, bedrag, categorie en leverancier.');
+        if(b.tripId&&!state.trips.some(t=>t.id===b.tripId&&t.userId===u.id))error(400,'Kies een rit uit je eigen account.');
+        if(!old&&state.expenses.filter(x=>x.userId===u.id).length>=1500)error(400,'Je kunt maximaal 1500 uitgaven bewaren.');
+        let receipt=old?.receipt||'';
+        if(b.receipt===null||b.receipt==='')receipt='';else if(b.receipt!==undefined){if(!image(b.receipt))error(400,'Kies een bonfoto van maximaal 95 kB.');receipt=b.receipt;}
+        const used=state.expenses.filter(x=>x.userId===u.id&&x!==old).reduce((n,x)=>n+(x.receipt?.length||0),0);
+        if(used+receipt.length>6000000)error(400,'De ruimte voor bonfoto’s is vol. Verwijder eerst een oude foto; de uitgave kan zonder foto worden bewaard.');
+        const record={id:old?.id||uuid(),userId:u.id,date:b.date,amountCents:b.amountCents,category:b.category,vendor:text(b.vendor,100),kind:b.kind==='Zakelijk'?'Zakelijk':'Privé',note:text(b.note,2000),tripId:b.tripId||null,receipt,createdAt:old?.createdAt||now(),updatedAt:now()};
+        if(old)Object.assign(old,record);else state.expenses.push(record);result=record;
+      } else if(path==='expense-delete'){const record=owned(state.expenses,u,b.id);state.expenses=state.expenses.filter(x=>x!==record);result={ok:true};
       } else if(path==='plan') {
         if(!Array.isArray(b.stops)||b.stops.length<2||b.stops.length>8)error(400,'Gebruik 2 tot 8 routepunten.');
         const stops=b.stops.map(cleanPoint);if(stops.some(x=>!x.label||!x.coords))error(400,'Kies bij elk routepunt een gevonden adres.');
@@ -177,10 +216,21 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
         if(!text(b.name,100))error(400,'Vul een bedrijfsnaam in.');
         if(state.members.filter(x=>x.userId===u.id&&x.role==='owner').length>=5)error(400,'Je beheert al vijf bedrijven.');
         const record={id:uuid(),name:text(b.name,100),ownerId:u.id,createdAt:now()};state.companies.push(record);state.members.push({companyId:record.id,userId:u.id,role:'owner'});result=companyView(u,record);
+      } else if(path==='company-update') {
+        member(u,b.companyId,true);const company=state.companies.find(c=>c.id===b.companyId);if(!text(b.name,100))error(400,'Vul een bedrijfsnaam in.');
+        Object.assign(company,{name:text(b.name,100),address:text(b.address,300),email:text(b.email,200),phone:text(b.phone,40),updatedAt:now()});result=companyView(u,company);
+      } else if(path==='member-role'||path==='member-remove') {
+        companyOwner(u,b.companyId);const target=state.members.find(m=>m.companyId===b.companyId&&m.userId===b.userId);if(!target)error(404,'Teamlid niet gevonden.');if(target.role==='owner')error(400,'De eigenaar blijft aan dit bedrijf gekoppeld.');
+        if(path==='member-role'){if(!['planner','driver'].includes(b.role))error(400,'Kies planner of chauffeur.');target.role=b.role;}
+        else {if(jobs.some(j=>j.companyId===b.companyId&&j.driver===b.userId&&!['Afgerond','Geannuleerd'].includes(j.status)))error(409,'Dit teamlid heeft nog open opdrachten. Wijs ze opnieuw toe of rond ze eerst af.');state.members=state.members.filter(m=>m!==target);if(state.sharing[b.userId]?.companyId===b.companyId)stopSharing(b.userId);}
+        result=companyView(u,state.companies.find(c=>c.id===b.companyId));
       } else if(path==='invite') {
-        member(u,b.companyId,true);const code=crypto.randomBytes(7).toString('hex').toUpperCase();const record={id:uuid(),companyId:b.companyId,hash:digest(code),role:b.role==='planner'?'planner':'driver',createdAt:now(),expires:now()+7*DAY,uses:0};state.invites.push(record);result={code,expires:record.expires,role:record.role};
+        const m=member(u,b.companyId,true);if(b.role==='planner'&&m.role!=='owner')error(403,'Alleen de eigenaar kan planners uitnodigen.');
+        const code=crypto.randomBytes(7).toString('hex').toUpperCase();const record={id:uuid(),companyId:b.companyId,hash:digest(code),role:b.role==='planner'?'planner':'driver',createdAt:now(),expires:now()+7*DAY,uses:0,maxUses:Number.isInteger(b.maxUses)&&finite(b.maxUses,1,30)?b.maxUses:1};state.invites.push(record);result={id:record.id,code,expires:record.expires,role:record.role,maxUses:record.maxUses};
+      } else if(path==='invite-revoke') {
+        member(u,b.companyId,true);const invite=state.invites.find(i=>i.id===b.id&&i.companyId===b.companyId);if(!invite)error(404,'Uitnodiging niet gevonden.');if(invite.role==='planner')companyOwner(u,b.companyId);invite.revoked=now();result={ok:true};
       } else if(path==='join') {
-        throttle('join:'+u.id,2000);const invite=state.invites.find(x=>x.hash===digest(text(b.code,100).toUpperCase())&&x.expires>now()&&x.uses<30);if(!invite)error(400,'Deze bedrijfscode is ongeldig of verlopen.');
+        throttle('join:'+u.id,2000);const invite=state.invites.find(x=>x.hash===digest(text(b.code,100).toUpperCase())&&!x.revoked&&x.expires>now()&&x.uses<(x.maxUses||30));if(!invite)error(400,'Deze bedrijfscode is ongeldig of verlopen.');
         if(!state.members.some(x=>x.userId===u.id&&x.companyId===invite.companyId)){state.members.push({companyId:invite.companyId,userId:u.id,role:invite.role});invite.uses++;}result=companyView(u,state.companies.find(c=>c.id===invite.companyId));
       } else if(path==='vehicle') {
         member(u,b.companyId,true);if(!text(b.name,100)||!NAV_TYPES.includes(b.type))error(400,'Vul een naam en voertuigtype in.');
@@ -200,7 +250,21 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
         if(!text(b.details?.Klant)||!text(b.details?.['Laadadres / werkadres']))error(400,'Klant en werkadres zijn verplicht.');
         const old=b.id?jobs.find(x=>x.id===b.id&&x.companyId===b.companyId):null;if(b.id&&!old)error(404,'Werkbon niet gevonden.');if(old&&old.status!=='Toegewezen')error(409,'Een geaccepteerde werkbon kun je niet meer wijzigen.');
         const allowed=['Klant','Contactpersoon','Telefoon','Referentie','Laadadres / werkadres','Losadres (optioneel)','Datum en tijd','Lostijd','Werkzaamheden / lading','Gewicht','Voertuig','Instructies'];
-        const record={id:old?.id||uuid(),companyId:b.companyId,driver:b.driver,details:Object.fromEntries(allowed.filter(k=>b.details[k]).map(k=>[k,text(b.details[k],k==='Instructies'?2000:500)])),status:'Toegewezen',createdAt:old?.createdAt||now(),updatedAt:now()};if(old)Object.assign(old,record);else jobs.push(record);result=record;
+        const record={id:old?.id||uuid(),companyId:b.companyId,driver:b.driver,details:Object.fromEntries(allowed.filter(k=>b.details[k]).map(k=>[k,text(b.details[k],k==='Instructies'?2000:500)])),status:'Toegewezen',createdAt:old?.createdAt||now(),updatedAt:now(),history:old?.history||[]};if(old)Object.assign(old,record);else jobs.push(record);jobEvent(old||record,u,old?'updated':'created',old?'Opdracht bijgewerkt':'Opdracht toegewezen');result=old||record;
+      } else if(path==='job-status') {
+        const job=jobAccess(u,b.id);if(job.driver!==u.id)error(403,'Alleen de toegewezen chauffeur kan de uitvoering bevestigen.');
+        if(!JOB_STATES.includes(b.status)||JOB_STATES[JOB_STATES.indexOf(job.status)+1]!==b.status||!JOB_STATES.includes(job.status))error(409,'De status is inmiddels gewijzigd. Vernieuw de werkbon.');if(b.status==='Afgerond'&&!job.proof)error(400,'Voeg eerst een ondertekend opleverbewijs toe.');
+        job.status=b.status;jobEvent(job,u,'status',b.note);result=job;
+      } else if(path==='job-proof') {
+        const job=jobAccess(u,b.id);if(job.driver!==u.id||job.status!=='Uitgevoerd'||job.proof)error(409,'Leg een opleverbewijs vast nadat het werk is uitgevoerd. Een bestaand bewijs kan niet worden overschreven.');
+        // Existing app clients may submit a larger signature; keep their compatible limit.
+        const proofImage=v=>typeof v==='string'&&v.length<500000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+        if(!proofImage(b.signature)||!text(b.signer,100)||(b.photo&&!proofImage(b.photo)))error(400,'Naam en handtekening zijn verplicht. Kies een kleinere foto.');
+        job.proof={signer:text(b.signer,100),notes:text(b.notes,2000),signature:b.signature,photo:b.photo||'',signedAt:new Date(now()).toISOString()};jobEvent(job,u,'proof','Ondertekend door '+job.proof.signer);result=job;
+      } else if(path==='job-note') {
+        const job=jobAccess(u,b.id);if(['Afgerond','Geannuleerd'].includes(job.status))error(409,'Deze werkbon is afgesloten.');if(!text(b.note,1000))error(400,'Vul een notitie in.');jobEvent(job,u,'note',b.note);result=job;
+      } else if(path==='job-cancel') {
+        const job=jobAccess(u,b.id,true);if(['Afgerond','Geannuleerd'].includes(job.status))error(409,'Deze werkbon is al afgesloten.');if(!text(b.reason,1000))error(400,'Vul de reden voor annuleren in.');job.status='Geannuleerd';jobEvent(job,u,'cancelled',b.reason);result=job;
       } else if(path==='admin-catalog') {
         admin(u);const product=state.catalog.products.find(x=>x.id===b.id);if(!product)error(404,'Pakket niet gevonden.');
         if(['basic-car','basic-foot'].includes(product.id)&&b.priceCents!==0)error(400,'Auto en wandelen blijven gratis.');
@@ -209,9 +273,13 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
       } else if(path==='admin-grant') {
         admin(u);if(!users.has(b.userId)||!Array.isArray(b.features)||!b.features.length||!b.features.every(x=>FEATURES.includes(x))||!finite(b.expires,now()+60000,now()+5*365*DAY))error(400,'Kies een account, functies en einddatum.');
         const record={id:uuid(),userId:b.userId,features:[...new Set(b.features)],expires:b.expires,createdAt:now(),category:NAV_TYPES.includes(b.category)?b.category:'all',by:u.id};state.grants.push(record);state.audit.push({by:u.id,action:'grant',userId:b.userId,at:now(),features:record.features});result=record;
+      } else if(path==='admin-grant-revoke') {
+        admin(u);const grant=state.grants.find(g=>g.id===b.id);if(!grant)error(404,'Toegang niet gevonden.');grant.revoked=now();state.audit.push({by:u.id,action:'revoke',userId:grant.userId,at:now(),features:grant.features});result={ok:true};
       } else if(path==='admin-coupon') {
         admin(u);const code=text(b.code,60).toUpperCase();if(code.length<6||!finite(b.days,1,365)||!Number.isInteger(b.uses)||!finite(b.uses,1,1000)||!Array.isArray(b.features)||!b.features.length||!b.features.every(x=>FEATURES.includes(x)))error(400,'Gebruik een code van 6 tekens, geldige functies, dagen en aantal.');
         if(state.coupons.some(x=>x.hash===digest(code)))error(409,'Deze code bestaat al.');const record={id:uuid(),hash:digest(code),name:text(b.name||code.slice(0,3)+'…',80),features:b.features,days:b.days,maxUses:b.uses,usedBy:[],expires:now()+365*DAY,createdAt:now()};state.coupons.push(record);result={id:record.id,name:record.name};
+      } else if(path==='admin-coupon-revoke') {
+        admin(u);const coupon=state.coupons.find(c=>c.id===b.id);if(!coupon)error(404,'Code niet gevonden.');coupon.expires=now();state.audit.push({by:u.id,action:'coupon-revoke',at:now()});result={ok:true};
       } else if(path==='redeem') {
         throttle('redeem:'+u.id,3000);const coupon=state.coupons.find(x=>x.hash===digest(text(b.code,60).toUpperCase())&&x.expires>now());if(!coupon||coupon.usedBy.length>=coupon.maxUses||coupon.usedBy.includes(u.id))error(400,'Deze code is ongeldig, gebruikt of verlopen.');
         const grant={id:uuid(),userId:u.id,features:coupon.features,createdAt:now(),expires:now()+coupon.days*DAY,category:'all',by:'code'};coupon.usedBy.push(u.id);state.grants.push(grant);result=entitlements(u);
@@ -228,7 +296,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
     const operation=writes.catch(()=>{}).then(async()=>{
       const before=structuredClone(state),jobsBefore=structuredClone(jobs);
       const result=await dispatch(ctx);
-      if(result.status>=500){state=before;jobs.splice(0,jobs.length,...jobsBefore);}
+      if(result.status>=400){state=before;jobs.splice(0,jobs.length,...jobsBefore);}
       return result;
     });
     writes=operation;return operation;

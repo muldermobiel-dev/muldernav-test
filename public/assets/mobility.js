@@ -3,7 +3,7 @@
   'use strict';
   const M = window.MulderMobility = { renderers:{}, tab:'overview', sequence:0, companies:[], capabilities:{}, sharing:false, accountReady:false };
   const $ = id => document.getElementById(id);
-  const syncKeys=['home','work','favorites','recent','professional','theme','vehicleIcon','mode','lightMode','autoTrips','voiceEnabled','speechVolume','speechVoice','customVoice','voiceName'];
+  const syncKeys=['home','work','favorites','recent','professional','theme','vehicleIcon','mode','lightMode','autoTrips','voiceEnabled','speechVolume','speechVoice','customVoice','voiceName','kmRate'];
   const placesKeys=['home','work','favorites','recent'];
   const storageRead=readStore, storageWrite=writeStore;
   const escape = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21,7 +21,7 @@
   M.title=(title,sub)=>{M.node('h2','mw-page-title',title,M.content);if(sub)M.node('p','mw-page-intro',sub,M.content);};
   M.request=async(path,data)=>{const res=await fetch('/api/mobility/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(path==='nearby'?22000:15000)});const out=await res.json();if(!res.ok){const err=Error(out.error||'De verbinding is tijdelijk niet beschikbaar.');err.status=res.status;throw err;}return out;};
   const dialog=document.createElement('dialog');dialog.id='mobilityWorkspace';dialog.innerHTML=`<div class="mw-frame"><aside class="mw-sidebar"><div class="mw-brand"><img src="/assets/brand.svg" alt=""><span>MulderNav<small>MOBILITY</small></span></div><nav id="mwNav" aria-label="MulderNav functies"></nav><button id="mwAccount" class="mw-account"></button></aside><div class="mw-main"><header class="mw-top"><button id="mwBack" class="mw-icon" aria-label="Terug naar alle functies">${uiIcon('grid')}</button><div><small>MULDERNAV MOBILITY</small><strong id="mwBreadcrumb">Alles voor onderweg</strong></div><span id="mwSync" class="mw-sync">Op dit apparaat</span><button id="mwClose" class="mw-icon" aria-label="Functies sluiten">${uiIcon('close')}</button></header><div id="mwContent" class="mw-content"></div><div id="mwNotice" class="mw-notice" role="status" hidden></div></div></div>`;document.body.append(dialog);M.dialog=dialog;M.content=$('mwContent');
-  const tabs=[['overview','Alle functies','grid'],['routes','Mijn routes','map'],['nearby','Dichtbij','pin'],['trips','Mijn ritten','clock'],['parking','Parkeren','car'],['reports','Meldingen','locate'],['jobs','Opdrachten','work'],['fleet','Wagenpark','truck'],['business','Mijn bedrijf','work'],['shop','Abonnement & stijl','palette'],['car','Autoscherm','car'],['settings','Instellingen','settings']];
+  const tabs=[['overview','Alle functies','grid'],['day','Mijn dag','sun'],['routes','Mijn routes','map'],['nearby','Dichtbij','pin'],['trips','Mijn ritten','clock'],['expenses','Kosten & bonnen','work'],['parking','Parkeren','car'],['reports','Meldingen','locate'],['jobs','Opdrachten','work'],['fleet','Wagenpark','truck'],['business','Mijn bedrijf','work'],['shop','Abonnement & stijl','palette'],['car','Autoscherm','car'],['settings','Instellingen','settings']];
   M.notice=(text)=>{$('mwNotice').textContent=text;$('mwNotice').hidden=false;clearTimeout(M.noticeTimer);M.noticeTimer=setTimeout(()=>$('mwNotice').hidden=true,6500);};
   M.setSync=text=>{$('mwSync').textContent=text;};
   M.renderNavigation=()=>{const root=$('mwNav');root.replaceChildren();for(const [id,label,icon] of [...tabs,...(identity?.role==='admin'?[['admin','Beheer','settings']]:[])]){const b=M.button(label,()=>M.open(id),root,'mw-nav-item'+(M.tab===id?' active':''));b.prepend(Object.assign(document.createElement('span'),{innerHTML:uiIcon(icon,19)}));b.setAttribute('aria-current',M.tab===id?'page':'false');}$('mwAccount').replaceChildren();const a=M.node('span','mw-avatar',identity?.name?.slice(0,1).toUpperCase()||'M',$('mwAccount'));const copy=M.node('span','',undefined,$('mwAccount'));M.node('strong','',identity?.name||'Jouw MulderNav ID',copy);M.node('small','',identity?'Persoonlijk account':'Inloggen en synchroniseren',copy);$('mwAccount').onclick=()=>{M.close();e('accountOpen').click();};};
@@ -36,16 +36,30 @@
 
   let cloudApplying=false,profileTimer,connectedUser=null,syncingTrips=false;M.authEpoch=0;
   const scopedKey=k=>identity?'account.'+identity.id+'.'+k:k;
-  readStore=function(k){return storageRead(syncKeys.includes(k)||['trips','plans','parking'].includes(k)?scopedKey(k):k);};
-  writeStore=function(k,v){const ok=storageWrite(syncKeys.includes(k)||['trips','plans','parking'].includes(k)?scopedKey(k):k,v);if(['home','work','favorites','recent'].includes(k)){updateQuickPlaces();updateRecentJourneys();}if(identity&&!cloudApplying){if(syncKeys.includes(k)){clearTimeout(profileTimer);profileTimer=setTimeout(M.pushProfile,800);}if(k==='trips')setTimeout(M.syncTrips,100);}return ok;};
+  readStore=function(k){return storageRead(syncKeys.includes(k)||['trips','plans','parking','tripDeletes'].includes(k)?scopedKey(k):k);};
+  writeStore=function(k,v){const ok=storageWrite(syncKeys.includes(k)||['trips','plans','parking','tripDeletes'].includes(k)?scopedKey(k):k,v);if(['home','work','favorites','recent'].includes(k)){updateQuickPlaces();updateRecentJourneys();}if(identity&&!cloudApplying){if(syncKeys.includes(k)){clearTimeout(profileTimer);profileTimer=setTimeout(M.pushProfile,800);}if(k==='trips')setTimeout(M.syncTrips,100);}return ok;};
   function claimExistingLocalData(){if(!identity||storageRead('localDataOwner'))return;storageWrite('localDataOwner',identity.id);cloudApplying=true;for(const key of [...syncKeys,'trips','plans']){const value=storageRead(key);if(value!==null)storageWrite('account.'+identity.id+'.'+key,value);}cloudApplying=false;}
   M.pushProfile=async()=>{if(!identity||cloudApplying)return;const who=identity.id;const payload={settings:{},places:{}};for(const k of syncKeys){const v=readStore(k);if(v!==null)payload[placesKeys.includes(k)?'places':'settings'][k]=v;}try{await M.request('profile',payload);storageWrite('profilePending.'+who,false);if(identity?.id===who)M.setSync('Gesynchroniseerd');}catch{M.setSync('Lokaal bewaard · sync wacht');storageWrite('profilePending.'+who,true);}};
   M.syncTrips=async()=>{
-    if(!identity||syncingTrips)return;syncingTrips=true;const who=identity.id,epoch=M.authEpoch;
-    try{let local=storageRead('account.'+who+'.trips')||[];local=local.map(t=>({...t,id:t.id||crypto.randomUUID()}));storageWrite('account.'+who+'.trips',local);
-      const remote=await M.request('trips');if(identity?.id!==who)return;const known=new Map(remote.map(t=>[t.id,t]));for(const t of local){if(identity?.id!==who||M.authEpoch!==epoch)return;if(!known.has(t.id)||(t.updatedAt||0)>(known.get(t.id).updatedAt||0)){const uploaded=await M.request('trip',{...t,source:t.source||'gps'});known.set(t.id,uploaded);}}
-      storageWrite('account.'+who+'.trips',[...known.values()].sort((a,b)=>b.start-a.start));M.setSync('Gesynchroniseerd');
-    }catch{M.setSync('Ritten lokaal · sync wacht');}finally{syncingTrips=false;}
+    if(!identity)return;if(syncingTrips){M.tripSyncAgain=true;return;}syncingTrips=true;M.tripSyncAgain=false;const who=identity.id,epoch=M.authEpoch;
+    const current=()=>identity?.id===who&&M.authEpoch===epoch;
+    try{
+      const localKey='account.'+who+'.trips',deleteKey='account.'+who+'.tripDeletes';
+      let local=(storageRead(localKey)||[]).map(t=>({...t,id:t.id||crypto.randomUUID()}));storageWrite(localKey,local);
+      let pending=storageRead(deleteKey)||[];
+      for(const id of pending){if(!current())return;try{await M.request('trip-delete',{id});}catch(err){if(err.status!==404)throw err;}pending=pending.filter(x=>x!==id);storageWrite(deleteKey,pending);}
+      const [remote,deletions]=await Promise.all([M.request('trips'),M.request('trip-deletions')]);if(!current())return;
+      const removed=new Set(deletions.map(t=>t.id)),known=new Map(remote.map(t=>[t.id,t]));
+      for(const t of local){if(!current())return;if(removed.has(t.id)||(storageRead(deleteKey)||[]).includes(t.id))continue;if(!known.has(t.id)||(t.updatedAt||0)>(known.get(t.id).updatedAt||0)){try{known.set(t.id,await M.request('trip',{...t,source:t.source||'gps'}));}catch(err){if(err.status===409){removed.add(t.id);continue;}throw err;}}}
+      if(!current())return;
+      // Include edits made while requests were running and keep deletion tombstones.
+      local=storageRead(localKey)||[];
+      storageWrite(localKey,MulderJourney.mergeTrips(local,[...known.values()],[...removed,...(storageRead(deleteKey)||[])]));M.setSync('Gesynchroniseerd');
+    }catch{if(current())M.setSync('Ritten lokaal · sync wacht');}finally{syncingTrips=false;if(M.tripSyncAgain&&identity){M.tripSyncAgain=false;setTimeout(M.syncTrips,250);}}
+  };
+  M.deleteTrip=async record=>{
+    const id=record.id;writeStore('trips',(readStore('trips')||[]).filter(t=>t!==record&&(!id||t.id!==id)));
+    if(identity&&id){writeStore('tripDeletes',[...new Set([...(readStore('tripDeletes')||[]),id])]);await M.syncTrips();}
   };
   M.connect=async()=>{
     if(!identity){M.accountReady=true;M.renderNavigation();return;}const who=identity.id;if(connectedUser===who)return;connectedUser=who;claimExistingLocalData();M.setSync('Synchroniseren…');
@@ -61,6 +75,8 @@
     const hero=M.node('div','mw-hero',undefined,M.content);const h=M.node('div','',undefined,hero);M.node('span','mw-eyebrow','MAAK ER EEN MOOIE RIT VAN',h);M.node('h3','',identity?'Goed op weg, '+identity.name.split(' ')[0]+'.':'Elke weg. Op jouw manier.',h);M.node('p','',identity?'Je persoonlijke functies en zakelijke omgeving staan voor je klaar.':'Auto en wandelen blijven gratis. Ontdek alles wat je onderweg nodig hebt.',h);const mark=M.node('span','mw-hero-mark',undefined,hero);mark.innerHTML=uiIcon('map',68);
     const search=M.field(M.content,'Zoek een functie','search','',{placeholder:'Bijvoorbeeld parkeren, ritten of werkbonnen'});const grid=M.node('div','mw-module-grid',undefined,M.content);
     const modules=[['routes','map','Routes & tussenstops','Bereid je rit voor en bewaar vaste routes.','PERSOONLIJK'],['nearby','pin','Dichtbij','Parkeren, tanken, laden en eten.','ONTDEKKEN'],['trips','clock','Mijn ritten','Kilometers, standen, kosten en export.','PERSOONLIJK'],['parking','car','Parkeren','Vind je auto terug en bewaak de tijd.','ONDERWEG'],['reports','locate','Meldingen','Deel situaties op de weg met elkaar.','COMMUNITY'],['jobs','work','Opdrachten & bonnen','Van opdracht naar rit en opleverbewijs.','BUSINESS'],['fleet','truck','Wagenpark','Voertuigen en gedeelde GPS-posities.','BUSINESS'],['business','work','Mijn bedrijf','Team, bedrijfscode en voertuigen.','BUSINESS'],['vision','vision','Vision Pro','Camera, AR-proefprojectie en dashcam.','7 DAGEN PROEF'],['shop','palette','Abonnement & stijl','Voertuigcategorieën, stijlen en iconen.','JOUW MULDERNAV'],['car','car','CarPlay & Android Auto','Routes en favorieten op je autoscherm.','NATIVE APP'],['settings','settings','Geluid & instellingen','Stem, kaart en voorkeuren.','PERSOONLIJK']];
+    modules.unshift(['day','sun','Mijn dag','Je volgende opdracht, ritten en parkeertimer.','VANDAAG']);
+    modules.splice(4,0,['expenses','work','Kosten & bonnen','Brandstof, parkeren en bonnetjes bij je ritten.','ADMINISTRATIE']);
     const cards=modules.map(([id,icon,title,sub,tag])=>{const b=M.button('',()=>id==='vision'?(M.close(),showVisionPro()):M.open(id),grid,'mw-module');b.innerHTML='<span class="mw-module-icon">'+uiIcon(icon,25)+'</span><small>'+tag+'</small><strong>'+escape(title)+'</strong><p>'+escape(sub)+'</p>';return {b,search:(title+' '+sub+' '+tag).toLowerCase()};});search.oninput=()=>cards.forEach(x=>x.b.hidden=!x.search.includes(search.value.toLowerCase()));
     if(!identity)M.loginCard();
   };
@@ -75,24 +91,22 @@
   const oldGo=gotoPlace;gotoPlace=function(p){plannedVia=[];plannedAvoid=[];oldGo(p);};
   e('route').addEventListener('click',()=>{plannedVia=[];plannedAvoid=[];});
   const guideThroughStops=updateGuidance;updateGuidance=function(position){if(gps&&plannedVia.length&&meters(gps,plannedVia[0])<45)plannedVia.shift();guideThroughStops(position);};
-  M.renderers.routes=async(seq)=>{
-    M.title('Jouw volgende rit.','Voeg tussenstops toe, kies je voorkeuren en bewaar de route.');
-    const card=M.card(M.content,'Route voorbereiden'),stops=M.node('div','mw-stops',undefined,card),fields=[];
-    const add=(value={label:'',coords:null})=>{const wrap=M.node('div','mw-stop',undefined,stops);const f=M.addressField(wrap,fields.length?'Bestemming of tussenstop':'Vertrekpunt',value);fields.push(f);if(fields.length>2)M.button('Verwijderen',()=>{fields.splice(fields.indexOf(f),1);wrap.remove();},wrap,'mw-text-button');return f;};
-    add(gps?{label:'Mijn locatie',coords:gps.slice()}:{label:'',coords:null});add();
-    M.button('Tussenstop toevoegen',()=>{if(fields.length>=8)throw Error('Je kunt maximaal acht routepunten gebruiken.');const last=fields.at(-1).get();fields.at(-1).set({label:'',coords:null});add(last||{label:'',coords:null});},card,'mw-button secondary');
-    const options=M.node('div','mw-toggle-row',undefined,card),checks={};for(const [key,label] of [['motorway','Snelwegen vermijden'],['toll','Tol vermijden'],['ferry','Veerboten vermijden']]){const l=M.node('label','mw-check',undefined,options),x=M.node('input','',undefined,l);x.type='checkbox';l.append(document.createTextNode(label));checks[key]=x;}
-    const name=M.field(card,'Naam om te bewaren','text','',{placeholder:'Bijvoorbeeld mijn vaste werkroute'}),actions=M.actions(card);
-    const collect=()=>fields.map(f=>{const v=f.get();if(!v?.coords)throw Error('Selecteer bij ieder routepunt een gevonden adres.');return v;});
-    const calculate=async(points)=>{plannedVia=points.slice(1,-1).map(p=>p.coords);plannedAvoid=Object.keys(checks).filter(k=>checks[k].checked);const r=await requestRoute(points[0].coords,points.at(-1).coords,true);const d=await r.json();if(!d.routes?.length)throw Error('Geen route gevonden.');availableRoutes=d.routes;activeRoute=d.routes[0];routeSteps=activeRoute.legs.flatMap(l=>l.steps);stepIndex=0;lastSpoken=-1;chosen=points.at(-1);e('to').value=chosen.label;e('from').value=points[0].label;e('searchopen').value=chosen.label;if(line)line.remove();line=L.geoJSON(activeRoute.geometry,{style:{color:'#398ff6',weight:7}}).addTo(map);M.close();renderRouteChoices();navNotice(points.length>2?'Route met '+(points.length-2)+' tussenstop(s) klaar':'Jouw route staat klaar');};
-    M.button('Bereken mijn route',()=>calculate(collect()),actions,'mw-button primary');
-    M.button('Route bewaren',async()=>{if(!identity)throw Error('Log eerst in om routes te bewaren.');await M.request('plan',{name:name.value,stops:collect(),type:selectedNavType(),avoid:Object.keys(checks).filter(k=>checks[k].checked)});M.notice('Route bewaard in je account.');},actions);
-    M.node('p','mw-fine','Vermijdopties hangen af van de routeprovider. Bij speciale voertuigen zijn het routevoorkeuren; een weg of oversteek kan soms nodig blijven. Het gekozen voertuigprofiel blijft gelden.',card);
-    const saved=M.card(M.content,'Bewaarde routes');if(!identity){M.node('p','mw-muted','Log in om je vaste routes op elk apparaat te gebruiken.',saved);return;}
-    const plans=await M.request('plans');if(seq!==M.sequence)return;if(!plans.length)M.empty(saved,'Je eerste vaste route begint hier','Bewaar hierboven een rit die je vaker maakt.','map');
-    for(const plan of plans){const row=M.node('article','mw-list-row',undefined,saved);const info=M.node('div','',undefined,row);M.node('strong','',plan.name,info);M.node('small','',plan.stops.map(x=>x.label.split(',')[0]).join(' · '),info);const a=M.actions(row);M.button('Open route',async()=>{plannedAvoid=plan.avoid||[];for(const [k,c] of Object.entries(checks))c.checked=plannedAvoid.includes(k);const p=readStore('professional')||{};writeStore('professional',{...p,type:plan.type});updateProfileLabel();await calculate(plan.stops);},a,'mw-button compact');M.button('Verwijderen',async()=>{await M.request('plan-delete',{id:plan.id});row.remove();},a,'mw-text-button');}
+  M.planRoute=async(points,avoid=[])=>{
+    if(document.body.classList.contains('navview'))throw Error('Stop eerst de actieve navigatie om een nieuwe route te plannen.');
+    if(M.routeBusy)throw Error('Er wordt al een route berekend. Wacht even.');
+    const previousVia=plannedVia,previousAvoid=plannedAvoid;M.routeBusy=true;
+    try{
+      plannedVia=points.slice(1,-1).map(p=>p.coords);plannedAvoid=avoid.slice();
+      const response=await requestRoute(points[0].coords,points.at(-1).coords,true),data=await response.json();
+      if(!data.routes?.length)throw Error('Geen route gevonden.');
+      M.currentPlan={stops:structuredClone(points),avoid:avoid.slice(),type:selectedNavType()};
+      availableRoutes=data.routes;selectedRoute=0;activeRoute=data.routes[0];routeSteps=activeRoute.legs.flatMap(l=>l.steps);stepIndex=0;lastSpoken=-1;
+      chosen=points.at(-1);e('to').value=chosen.label;e('from').value=points[0].label;e('searchopen').value=chosen.label;
+      if(line)line.remove();line=L.geoJSON(activeRoute.geometry,{style:{color:'#398ff6',weight:7}}).addTo(map);
+      M.close();renderRouteChoices();navNotice(points.length>2?'Route met '+(points.length-2)+' tussenstop(s) klaar':'Jouw route staat klaar');
+    }catch(error){plannedVia=previousVia;plannedAvoid=previousAvoid;throw error;}
+    finally{M.routeBusy=false;}
   };
-
   let poiMarkers=[];
   M.clearMarkers=()=>{poiMarkers.forEach(x=>x.remove());poiMarkers=[];};
   M.focusPlace=(p)=>{M.close();const coords=p.coords;M.clearMarkers();const marker=L.marker([coords[1],coords[0]]).addTo(map);poiMarkers.push(marker);if(three&&glmap){const el=document.createElement('div');el.className='mw-map-pin';el.innerHTML=uiIcon('pin',25);poiMarkers.push(new maplibregl.Marker({element:el}).setLngLat(coords).addTo(glmap));glmap.easeTo({center:coords,zoom:16.5,pitch:40,duration:700});}else map.setView([coords[1],coords[0]],16);navNotice(p.name||p.label);};

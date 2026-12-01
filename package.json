@@ -1,6 +1,6 @@
 {
   "name": "muldernav-test",
-  "version": "0.71.0",
+  "version": "0.72.0",
   "private": true,
   "dependencies": {
     "pg": "^8.13.1"

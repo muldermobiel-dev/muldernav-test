@@ -8,17 +8,18 @@
 <title>MulderNav · Jouw wereld. Onderweg.</title>
 <link rel="icon" type="image/svg+xml" href="/assets/brand.svg">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/assets/legacy.css?v=0.71">
-<link rel="stylesheet" href="/assets/signature.css?v=0.71">
-<link rel="stylesheet" href="/assets/mobility.css?v=0.71">
-<link rel="stylesheet" href="/assets/cinema.css?v=0.71">
+<link rel="stylesheet" href="/assets/legacy.css?v=0.72">
+<link rel="stylesheet" href="/assets/signature.css?v=0.72">
+<link rel="stylesheet" href="/assets/mobility.css?v=0.72">
+<link rel="stylesheet" href="/assets/cinema.css?v=0.72">
+<link rel="stylesheet" href="/assets/journey.css?v=0.72">
 </head>
 <body>
 <div id="splash" class="splash-cinema" role="status" aria-label="MulderNav wordt geladen">
 <svg class="roads" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="introPulse"><stop stop-color="#b9efff" stop-opacity=".16"/><stop offset="1" stop-color="#44caff" stop-opacity="0"/></radialGradient></defs><circle class="intro-pulse" cx="300" cy="360" r="270" fill="url(#introPulse)"/><g class="road-grid"><path class="road" d="M0 90L600 410 M0 190L600 720 M0 600L600 180 M100 0L420 800 M480 0L110 800 M0 350L600 350 M0 750L600 560 M250 0L250 800 M0 480L600 480 M0 40L600 40 M40 0L40 800 M560 0L560 800"/><path class="road-secondary" d="M0 280H600M0 660H600M350 0V800M140 0V800M0 800L600 80"/></g><path class="route-aura" d="M-20 720L130 600Q150 580 150 550L150 410Q150 380 180 360L400 210Q430 190 430 150L430 -20"/><path class="glowroute" d="M-20 720L130 600Q150 580 150 550L150 410Q150 380 180 360L400 210Q430 190 430 150L430 -20"/><circle class="road-traveler" r="5" fill="#fff"><animateMotion dur="3.4s" repeatCount="indefinite" path="M-20 720L130 600Q150 580 150 550L150 410Q150 380 180 360L400 210Q430 190 430 150L430 -20"/></circle><circle class="road-traveler secondary" r="3" fill="#5edaff"><animateMotion dur="4.2s" repeatCount="indefinite" path="M600 180L0 600"/></circle></svg>
 <div class="intro-horizon" aria-hidden="true"></div><div class="intro-flare" aria-hidden="true"></div>
 <div class="brand cinema-brand"><div class="intro-emblem"><svg class="navlogo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="#102c4a" stroke="#45caff" stroke-width="2"/><circle class="emblem-track" cx="50" cy="50" r="49" fill="none" stroke="#8cdeff" stroke-width=".6" stroke-dasharray="30 32"/><path d="M50 12L79 79L50 64L21 79Z" fill="#fff"/><path d="M50 12L79 79L50 64Z" fill="#39bfff"/></svg></div><h1>Mulder<span>Nav</span></h1><div class="tag">EVERY ROAD. EVERY JOURNEY.</div><div class="loadtrack"><i></i></div><small id="introStatus">Jouw wereld. Onderweg.</small></div>
-<div class="cinema-footer"><span>JOUW WERELD. ONDERWEG.</span><small>VERSIE 0.71</small></div><button id="introSound" aria-label="Intro opnieuw afspelen met geluid" title="Intro opnieuw afspelen met geluid">♪</button>
+<div class="cinema-footer"><span>JOUW WERELD. ONDERWEG.</span><small>VERSIE 0.72</small></div><button id="introSound" aria-label="Intro opnieuw afspelen met geluid" title="Intro opnieuw afspelen met geluid">♪</button>
 </div>
 <div id="appmenu">
 <button id="openplan" aria-label="Menu">
@@ -70,11 +71,11 @@
 </div>
 <div id="sheet">
 <div id="sheethead">
-<strong>MulderNav <small>0.71</small>
+<strong>MulderNav <small>0.72</small>
 </strong>
 <button id="closesheet">×</button>
 </div>
-<header>➤ MulderNav <small>0.71</small>
+<header>➤ MulderNav <small>0.72</small>
 </header>
 <section>
 <button id="plannerVehicle" type="button">Voertuigprofiel wijzigen</button>
@@ -326,14 +327,18 @@
 <small>Publieke OSRM-testdienst, zonder live verkeer. Niet gebruiken als operationele navigatie. Kaart © OpenStreetMap-bijdragers.</small>
 </section>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/assets/splash.js?v=0.71"></script>
-<script src="/assets/navigation.js?v=0.71"></script>
-<script src="/assets/signature.js?v=0.71"></script>
-<script src="/assets/mobility.js?v=0.71"></script>
-<script src="/assets/mobility-personal.js?v=0.71"></script>
-<script src="/assets/mobility-business.js?v=0.71"></script>
-<script src="/assets/vision-tools.js?v=0.71"></script>
-<script src="/assets/car-bridge.js?v=0.71"></script>
-<script src="/assets/device-bridge.js?v=0.71"></script>
+<script src="/assets/splash.js?v=0.72"></script>
+<script src="/assets/navigation.js?v=0.72"></script>
+<script src="/assets/signature.js?v=0.72"></script>
+<script src="/assets/journey-core.js?v=0.72"></script>
+<script src="/assets/mobility.js?v=0.72"></script>
+<script src="/assets/journey-planner.js?v=0.72"></script>
+<script src="/assets/mobility-personal.js?v=0.72"></script>
+<script src="/assets/mobility-business.js?v=0.72"></script>
+<script src="/assets/expenses.js?v=0.72"></script>
+<script src="/assets/workday.js?v=0.72"></script>
+<script src="/assets/vision-tools.js?v=0.72"></script>
+<script src="/assets/car-bridge.js?v=0.72"></script>
+<script src="/assets/device-bridge.js?v=0.72"></script>
 </body>
 </html>
