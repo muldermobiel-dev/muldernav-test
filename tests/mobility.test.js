@@ -123,7 +123,7 @@ test('database failure rolls back a write and state survives load/snapshot',asyn
 });
 test('nearby requests are validated, cached, sorted and clearly lack live occupancy',async()=>{
   let requests=0;
-  const f=fixture({fetchImpl:async()=>{requests++;return {ok:true,json:async()=>({elements:[{id:1,type:'node',lon:5.001,lat:52,tags:{name:'Public parking',fee:'yes'}},{id:2,type:'node',lon:5,lat:52,tags:{name:'Private',access:'private'}}]})};}});
+  const f=fixture({fetchImpl:async(url)=>{if(url.includes('photon.komoot.io'))return {ok:false};requests++;return {ok:true,json:async()=>({elements:[{id:1,type:'node',lon:5.001,lat:52,tags:{name:'Public parking',fee:'yes'}},{id:2,type:'node',lon:5,lat:52,tags:{name:'Private',access:'private'}}]})};}});
   assert.equal((await f.call(null,'nearby',{coords:[999,52],category:'parking'})).status,400);
   const b={coords:[5,52],category:'parking',radius:3000};
   const one=(await f.call(null,'nearby',b)).data;
@@ -239,4 +239,46 @@ test('failed validation and database writes preserve existing GPS consent and re
   f.fail(true);assert.equal((await f.call(f.owner,'expense',{...record,amountCents:2000})).status,503);f.fail(false);
   assert.equal((await f.call(f.owner,'expense',undefined,{id:record.id})).data.amountCents,1000);
   const next=fixture();next.service.load(structuredClone(f.service.snapshot()));assert.equal((await next.call(next.owner,'expenses')).data.length,1);
+});
+
+test('nearby failover identifies the app and deduplicates concurrent searches without blocking a second category',async()=>{
+  const calls=[];let release;const first=new Promise(resolve=>release=resolve);
+  const f=fixture({fetchImpl:async(url,options)=>{calls.push({url,options});if(url.includes('photon.komoot.io'))return {ok:false};if(calls.length===2){await first;return {ok:false,status:503};}return {ok:true,json:async()=>({elements:[{id:7,type:'node',lon:5,lat:52,tags:{name:'Real provider result'}}]})};}});
+  const query={coords:[5,52],category:'parking',radius:3000};
+  const a=f.call(null,'nearby',query),b=f.call(null,'nearby',query);release();
+  const results=await Promise.all([a,b]);assert.deepEqual(results.map(r=>r.status),[200,200]);assert.equal(calls.length,3);
+  assert.notEqual(calls[1].url,calls[2].url);assert.match(calls[0].options.headers['User-Agent'],/MulderNav.*https:\/\/github.com\//);
+  assert.equal((await f.call(null,'nearby',{...query,category:'fuel'})).status,200);
+  assert.equal(calls.length,5);
+});
+test('nearby uses labelled stale POIs on an outage and returns a specific upstream error when no cache exists',async()=>{
+  let working=true;const f=fixture({fetchImpl:async()=>({ok:working,json:async()=>({elements:[]})})});
+  const query={coords:[5,52],category:'parking',radius:3000};await f.call(null,'nearby',query);f.advance(6*60000);working=false;
+  const stale=await f.call(null,'nearby',query);assert.equal(stale.status,200);assert.equal(stale.data.stale,true);assert.equal(stale.data.cached,true);
+  const failed=await f.call(null,'nearby',{...query,category:'fuel'});assert.equal(failed.status,502);assert.match(failed.data.error,/plaatsendiensten/);
+});
+test('retrying a receipt save uses the same ID and never creates a duplicate or writes another account receipt',async()=>{
+  const f=fixture(),body={id:'11111111-2222-4333-8444-555555555555',date:'2026-11-25',amountCents:1234,category:'fuel',vendor:'Retry test',kind:'Zakelijk',receipt:proofImage};
+  const first=await f.call(f.owner,'expense',body);assert.equal(first.status,200);
+  const retry=await f.call(f.owner,'expense',body);assert.equal(retry.status,200);assert.equal(retry.data.id,body.id);
+  assert.equal((await f.call(f.owner,'expenses')).data.length,1);
+  assert.equal((await f.call(f.other,'expense',body)).status,404);
+  f.fail(true);assert.equal((await f.call(f.owner,'expense',{...body,amountCents:2345})).status,503);f.fail(false);
+  const saved=(await f.call(f.owner,'expense',undefined,{id:body.id})).data;assert.equal(saved.amountCents,1234);assert.equal(saved.receipt,proofImage);
+});
+test('named vehicles keep separate preferences and dimensions through account sync and reload',async()=>{
+  const f=fixture(),vehicles=[{id:'my-car',name:'Auto',type:'car',avoid:['ferry']},{id:'my-truck',name:'Vrachtwagen',type:'truck',height:4,width:2.55,length:12,mass:28,axle:10,avoid:['ferry','toll'],adr:true}];
+  assert.equal((await f.call(f.owner,'profile',{settings:{vehicles,activeVehicleId:'my-truck',professional:vehicles[1]}})).status,200);
+  const g=fixture();g.service.load(structuredClone(f.service.snapshot()));const saved=(await g.call(g.owner,'profile')).data.settings;
+  assert.deepEqual(saved.vehicles.map(v=>v.avoid),[['ferry'],['ferry','toll']]);assert.equal(saved.vehicles[1].height,4);assert.equal(saved.activeVehicleId,'my-truck');
+  assert.equal((await g.call(g.other,'profile')).data.settings.vehicles,undefined);
+});
+
+test('nearby reverse search keeps only matching POIs inside the radius and avoids unnecessary Overpass queries',async()=>{
+  const requests=[];const f=fixture({fetchImpl:async(url)=>{requests.push(url);return {ok:true,json:async()=>({features:[
+    {properties:{osm_type:'W',osm_id:42,osm_key:'amenity',osm_value:'parking',name:'Parking'},geometry:{coordinates:[5.001,52]}},
+    {properties:{osm_type:'N',osm_id:43,osm_key:'amenity',osm_value:'fuel',name:'Wrong category'},geometry:{coordinates:[5,52]}},
+    {properties:{osm_type:'N',osm_id:44,osm_key:'amenity',osm_value:'parking',name:'Too far'},geometry:{coordinates:[6,52]}}
+  ]})};}});
+  const response=await f.call(null,'nearby',{coords:[5,52],category:'parking',radius:1000});assert.equal(response.status,200);assert.equal(response.data.items.length,1);assert.equal(response.data.items[0].id,'way/42');assert.equal(requests.length,1);assert.match(requests[0],/osm_tag=amenity%3Aparking/);
 });

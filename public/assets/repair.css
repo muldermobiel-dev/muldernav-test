@@ -1,0 +1,72 @@
+/* Reliable panel boundaries and map actions on phones, tablets and desktop. */
+body #routepreview[hidden],body #placepanel[hidden],body #suggestions[hidden],body #routeLoading[hidden],body #clearMapPanels[hidden]{display:none!important;pointer-events:none!important}
+body #routepreview{display:flex!important;flex-direction:column;min-height:0;overflow:hidden!important;max-height:calc(100dvh - 150px)!important}
+#routepreview>*{flex-shrink:0}
+#routepreview .route-choices{flex:1 1 auto;min-height:55px;max-height:28dvh;overflow:auto;overscroll-behavior:contain;padding:2px}
+body #routepreview .route-actions{position:relative;flex-shrink:0;background:#11243a;z-index:2;margin:13px -4px 0;padding:10px 4px 0;border-top:1px solid #9bcfff1f}
+#routepreview .route-traffic-summary{font-size:11px;line-height:1.55;color:#a6cce9;margin:11px 0 0}
+body #placepanel{padding-top:48px!important;max-width:min(480px,calc(100vw - 32px))!important;overflow:auto!important}
+body #suggestions{padding-top:43px!important}
+body button.map-panel-close{position:absolute!important;top:8px!important;right:9px!important;left:auto!important;display:grid!important;place-items:center;width:34px!important;min-height:34px!important;height:34px!important;margin:0!important;padding:0!important;border-radius:10px!important;border:1px solid #a7d6f738!important;background:#29445a!important;color:#dbf0ff!important;z-index:5;box-shadow:none!important}
+body #clearMapPanels{position:fixed;top:90px;right:24px;z-index:1900;display:flex;align-items:center;gap:7px;min-height:42px;padding:9px 13px;border:1px solid #9dcef242;border-radius:13px;background:#10273ff0;color:#d2edff;font-size:12px;box-shadow:0 6px 22px #0004}
+body #mobilityWorkspace [hidden]{display:none!important}
+body #mobilityWorkspace .mw-form-grid:not([hidden]){display:grid!important;grid-auto-flow:row!important}
+body #mobilityWorkspace .mw-form-footer{display:flex!important;position:relative!important;order:99;inset:auto!important;margin-top:22px!important;padding-top:18px;border-top:1px solid #8ac6ff26;clear:both;width:100%;flex-wrap:wrap;gap:10px}
+.mw-form-feedback{font-size:14px!important;line-height:1.6!important;color:#a9d8fa!important;white-space:pre-wrap}
+.mw-form-feedback:empty{display:none}
+.mw-form-feedback.error{padding:13px 15px;border:1px solid #ed9c9547;border-radius:11px;background:#ac5e5412;color:#f1bbb4!important}
+.mw-expense-form{display:block;width:100%;min-width:0}
+.mw-expense-row.just-saved{border:1px solid #8ac6ff65;padding:20px 14px;border-radius:14px;background:#8ac6ff09;box-shadow:0 0 25px #6cbdff08}
+.mw-vehicle-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+#mobilityWorkspace .mw-vehicle-cards .mw-card{margin:0}
+.mw-chip.active{background:#75ccae16;color:#9be0ca;border-color:#79d4b852}
+body #quickRoadReport{position:fixed;right:24px;bottom:105px;z-index:1300;display:flex;align-items:center;gap:9px;min-height:52px;padding:11px 18px 11px 12px;border:1px solid #e8ba694f;border-radius:18px;background:linear-gradient(130deg,#26394a,#14283b);box-shadow:0 7px 25px #0005;color:#f5dcad}
+#quickRoadReport>span{display:grid;place-items:center;width:28px;height:28px;border:2px solid #f1c47d;border-radius:50%;font-size:19px;font-weight:650}
+#quickRoadReport>strong{font-size:14px;font-weight:550}
+body #trafficSource{position:fixed;top:91px;right:24px;z-index:925;min-height:32px;padding:7px 12px;border:1px solid #8ad2b32b;border-radius:11px;color:#b8e3d3;background:#132d36e8;font-size:11px;box-shadow:0 4px 20px #0002}
+body #trafficSource.stale{color:#d7bd93;border-color:#dbb47740;background:#2c2d30e8}
+body:has(#clearMapPanels:not([hidden])) #trafficSource{top:143px}
+body.navview #quickRoadReport{bottom:calc(146px + env(safe-area-inset-bottom));left:24px;right:auto;padding:11px 14px}
+body.navview #trafficSource{top:145px;right:15px;max-width:180px}
+.road-marker-host{background:none;border:0}
+body button.road-event-marker{display:grid;place-items:center;min-height:32px!important;width:32px!important;height:32px!important;margin:0!important;padding:0!important;font-size:20px!important;font-weight:700;line-height:1;border:2px solid var(--event-color,#f6ae45)!important;background:#16293b!important;color:var(--event-color,#f6ae45)!important;border-radius:11px!important;box-shadow:0 3px 12px #0006;cursor:pointer}
+body button.road-event-marker.community{border-radius:50%!important;box-shadow:0 0 0 3px #ffffff18,0 3px 12px #0007}
+.road-popup{color:#1b3043;min-width:180px;max-width:270px;font-size:13px;line-height:1.5}
+.road-popup strong{display:block;font-size:16px;margin-bottom:8px}
+.road-popup p{font-size:13px;margin:6px 0}
+.road-popup small{display:block;font-size:11px;color:#526b80;line-height:1.5;margin-top:10px}
+.road-popup .mw-actions{display:flex;gap:7px;margin:13px 0 0}
+.road-popup button{min-height:36px;font-size:12px;padding:7px 11px;background:#e2eff8;color:#193d5e;border:1px solid #a5c1d6;border-radius:8px}
+#quickReportDialog .road-report-header{display:flex;align-items:start;gap:18px;justify-content:space-between}
+#quickReportDialog h2{margin-bottom:13px;font-size:25px}
+#quickReportDialog .road-report-close{margin:0!important;font-size:12px;min-height:39px}
+.road-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:21px 0 12px}
+body #quickReportDialog .road-report-choice{display:flex;align-items:center;gap:13px;min-height:85px;margin:0!important;padding:15px!important;text-align:left;background:#86c9ff09!important;border:1px solid #9dcdf02d!important;border-radius:15px!important}
+.road-report-choice>span{font-size:28px;width:33px;text-align:center;color:#efbc78}
+.road-report-choice.traffic>span,.road-report-choice.accident>span{color:#f09496}
+.road-report-choice>strong{font-size:14px;font-weight:500;line-height:1.4}
+@media(max-width:999px){
+  body #routepreview{max-height:calc(100dvh - 185px)!important}
+  #routepreview .route-choices{max-height:25dvh}
+  #routepreview .route-address{max-width:100%;max-height:3em;overflow:auto}
+  body #clearMapPanels{top:82px;right:18px;font-size:11px;min-height:39px;padding:8px 11px}
+  body #quickRoadReport{bottom:109px;right:18px;min-height:49px;padding:10px 15px 10px 10px;border-radius:16px}
+  body #trafficSource{top:84px;right:18px;font-size:10px;max-width:190px}
+  body:has(#clearMapPanels:not([hidden])) #trafficSource{top:132px}
+}
+@media(max-width:800px){
+  .mw-vehicle-cards{grid-template-columns:1fr}
+  body #mobilityWorkspace .mw-form-footer{gap:9px;margin-top:19px!important}
+  body #mobilityWorkspace .mw-form-footer>.primary{min-width:165px}
+  body #mobilityWorkspace .mw-content{scroll-padding-bottom:30px}
+}
+@media(max-width:599px){body #placepanel{max-height:calc(100dvh - 185px)!important}body #quickRoadReport{bottom:108px}body #trafficSource{max-width:170px}.road-report-grid{gap:9px}.road-report-choice>strong{font-size:12px}.road-report-choice>span{font-size:23px;width:26px}}
+@media(orientation:landscape) and (max-height:600px){body #quickRoadReport{bottom:89px;right:18px}body #trafficSource{top:18px;right:18px}body #routepreview{max-height:calc(100dvh - 100px)!important}#routepreview .route-choices{max-height:17dvh}body.navview #quickRoadReport{right:18px;bottom:184px}body.navview #trafficSource{right:18px;top:18px}}
+
+@media(max-width:999px){body.navview #quickRoadReport{bottom:calc(126px + env(safe-area-inset-bottom));left:14px;right:auto}}
+@media(orientation:landscape) and (max-height:600px){body.navview #quickRoadReport{left:16px;right:auto;bottom:20px}}
+body.navview #hudbottom{width:158px!important;grid-template-columns:75px 75px!important}
+body.navview #hudbottom #speedcluster{box-sizing:border-box;width:100%;min-width:0;gap:7px!important}
+body.navview #speedcluster>span:not(#limitSign){min-width:0;flex:1}
+body.navview #hudspeed{white-space:nowrap;font-size:19px!important}
+@media(orientation:landscape) and (max-height:600px){body.navview #hudbottom{width:auto!important}body.navview #hudbottom #speedcluster{width:158px}}

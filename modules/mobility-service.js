@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const DAY = 86400000;
 const UUID = /^[a-f0-9-]{36}$/i;
 const NAV_TYPES = ['car','foot','bike','truck','bus','van','motor','moped','camper','trailer','tractor','boat','inland'];
-const REPORTS = { hazard: 90, accident: 60, traffic: 30, roadworks: 240, closure: 120 };
+const REPORTS = { hazard: 90, accident: 60, traffic: 30, roadworks: 240, closure: 120, camera:45 };
 const FEATURES = ['vision','professional','fleet','business','trips'];
 const JOB_STATES = ['Toegewezen','Geaccepteerd','Aangekomen','Uitgevoerd','Afgerond'];
 const EXPENSE_TYPES = ['fuel','charging','parking','toll','maintenance','other'];
@@ -37,7 +37,7 @@ function emptyState() { return { schema:2, profiles:{}, trips:[], tripDeletes:[]
 
 function createMobilityService({ users, jobs, persist, databaseAvailable = () => true, professionalAvailable = () => false, fetchImpl = (...args) => fetch(...args), now = () => Date.now() }) {
   let state = emptyState();
-  const cache = new Map(), limits = new Map();
+  const cache = new Map(), limits = new Map(), nearbyPending = new Map();
   function load(saved) {
     const fresh = emptyState();
     for (const key of Object.keys(fresh)) if (saved && Object.hasOwn(saved,key) && typeof saved[key] === typeof fresh[key]) fresh[key] = saved[key];
@@ -79,14 +79,18 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
   function sanitizeProfile(b) {
     const result={settings:{},places:{}};
     const settings=b.settings||{};
-    for(const key of ['theme','vehicleIcon','mode','lightMode','voiceName','speechVoice'])if(typeof settings[key]==='string')result.settings[key]=text(settings[key],100);
+    for(const key of ['theme','vehicleIcon','mode','lightMode','voiceName','speechVoice','activeVehicleId'])if(typeof settings[key]==='string')result.settings[key]=text(settings[key],100);
     for(const key of ['autoTrips','voiceEnabled','customVoice'])if(typeof settings[key]==='boolean')result.settings[key]=settings[key];
     if(finite(settings.speechVolume,0,1))result.settings.speechVolume=settings.speechVolume;
     if(finite(settings.kmRate,0,10))result.settings.kmRate=settings.kmRate;
     if(settings.professional&&NAV_TYPES.includes(settings.professional.type)) {
-      const p=settings.professional; result.settings.professional={type:p.type,adr:!!p.adr};
+      const p=settings.professional; result.settings.professional={type:p.type,adr:!!p.adr,id:text(p.id,60),name:text(p.name,100),avoid:Array.isArray(p.avoid)?p.avoid.filter(x=>['motorway','toll','ferry'].includes(x)):[]};
       for(const k of ['height','width','length','mass','axle'])if(finite(Number(p[k]),0,200))result.settings.professional[k]=Number(p[k]);
     }
+    if(Array.isArray(settings.vehicles))result.settings.vehicles=settings.vehicles.slice(0,25).filter(v=>v&&NAV_TYPES.includes(v.type)&&/^[a-zA-Z0-9._-]{1,60}$/.test(v.id||'')).map(v=>{
+      const vehicle={id:v.id,name:text(v.name||v.type,100),type:v.type,adr:!!v.adr,companyVehicleId:text(v.companyVehicleId,36),avoid:Array.isArray(v.avoid)?[...new Set(v.avoid.filter(x=>['motorway','toll','ferry'].includes(x)))]:[]};
+      for(const key of ['height','width','length','mass','axle'])if(v[key]!==''&&finite(Number(v[key]),0,200))vehicle[key]=Number(v[key]);if(finite(v.lastUsedAt,0,now()+DAY))vehicle.lastUsedAt=v.lastUsedAt;return vehicle;
+    });
     for(const key of ['home','work'])if(b.places?.[key]===null)result.places[key]=null;else if(b.places?.[key]){const p=cleanPoint(b.places[key]);if(p.label&&p.coords)result.places[key]=p;}
     for(const key of ['favorites','recent'])if(Array.isArray(b.places?.[key]))result.places[key]=b.places[key].slice(0,key==='recent'?20:80).map(cleanPoint).filter(p=>p.label&&p.coords);
     return result;
@@ -121,14 +125,32 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
     const radius=finite(b.radius,200,10000)?Math.round(b.radius):3000;
     const key=[b.category,b.coords[0].toFixed(3),b.coords[1].toFixed(3),radius].join(':');
     const cached=cache.get(key);if(cached&&now()-cached.time<5*60000)return {...cached.data,cached:true};
-    throttle('nearby:'+key,10000);
-    throttle('nearby-global',1000);
-    const q=`[out:json][timeout:12];nwr(around:${radius},${b.coords[1]},${b.coords[0]})${filters[b.category]};out center tags 100;`;
-    const res=await fetchImpl(process.env.OVERPASS_URL||'https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'MulderNav/0.72 (muldernav-test.onrender.com)'},body:new URLSearchParams({data:q}).toString(),signal:AbortSignal.timeout(16000)});
-    if(!res.ok)error(502,'De plaatsendienst is tijdelijk druk. Probeer het later opnieuw.');
-    const raw=await res.json();
+    if(nearbyPending.has(key))return nearbyPending.get(key);
+    const operation=(async()=>{
+    // Photon supports a bounded reverse POI search, avoiding an expensive Overpass
+    // query for the common case. Both responses are checked against category/radius.
+    const categoryTags={parking:['amenity:parking'],fuel:['amenity:fuel'],charging:['amenity:charging_station'],food:['amenity:restaurant','amenity:fast_food','amenity:cafe'],toilets:['amenity:toilets'],camper:['tourism:caravan_site','tourism:camp_site'],marina:['leisure:marina']};
+    const headers={'Accept':'application/json','User-Agent':'MulderNav/0.73 (+https://muldernav-test.onrender.com/; https://github.com/muldermobiel-dev/muldernav-test/issues)'};
+    const params=new URLSearchParams({lon:String(b.coords[0]),lat:String(b.coords[1]),radius:String(radius/1000),limit:'40'});for(const tag of categoryTags[b.category])params.append('osm_tag',tag);
+    let raw=null,source='OpenStreetMap · Overpass',emptyPhoton=false;
+    try{
+      const response=await fetchImpl('https://photon.komoot.io/reverse?'+params,{headers,signal:AbortSignal.timeout(6500)});
+      if(response.ok){const data=await response.json();if(Array.isArray(data.features)){
+        const elements=data.features.filter(f=>coordinate(f.geometry?.coordinates)&&categoryTags[b.category].includes(f.properties?.osm_key+':'+f.properties?.osm_value)).map(f=>{
+          const p=f.properties,c=f.geometry.coordinates;return {type:({N:'node',W:'way',R:'relation'})[p.osm_type]||p.osm_type,id:p.osm_id,lon:c[0],lat:c[1],tags:{[p.osm_key]:p.osm_value,name:p.name,'addr:street':p.street,'addr:housenumber':p.housenumber,'addr:city':p.city||p.town||p.village}};
+        });
+        if(elements.length){raw={elements};source='OpenStreetMap · Photon';}else emptyPhoton=true;
+      }}
+    }catch{}
+    const q=`[out:json][timeout:7];nwr(around:${radius},${b.coords[1]},${b.coords[0]})${filters[b.category]};out tags center 100;`;
+    const providers=[...new Set([process.env.OVERPASS_URL,'https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter'].filter(Boolean))].slice(0,2);
+    for(const url of raw?[]:providers){
+      try{const response=await fetchImpl(url,{method:'POST',headers:{...headers,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({data:q}).toString(),signal:AbortSignal.timeout(8500)});if(!response.ok)continue;const data=await response.json();if(!Array.isArray(data.elements)||data.remark)continue;raw=data;break;}catch{}
+    }
+    if(!raw){if(cached)return {...cached.data,cached:true,stale:true};if(emptyPhoton){raw={elements:[]};source='OpenStreetMap · Photon';}else error(502,'De plaatsendiensten zijn tijdelijk niet bereikbaar. Probeer opnieuw of verklein je zoekafstand.');}
     const items=(raw.elements||[]).map(x=>{const p=x.center||x,t=x.tags||{},coords=[p.lon,p.lat];return {id:x.type+'/'+x.id,coords,name:text(t.name||t.brand||t.operator||({parking:'Parkeerplaats',charging:'Laadpunt',fuel:'Tankstation',food:'Eetgelegenheid',toilets:'Toilet',camper:'Camperplaats',marina:'Jachthaven'}[b.category])),address:text([t['addr:street'],t['addr:housenumber'],t['addr:city']].filter(Boolean).join(' ')),distance:coordinate(coords)?Math.round(distance(b.coords,coords)):Infinity,openingHours:text(t.opening_hours),fee:text(t.fee),maxHeight:text(t.maxheight),capacity:text(t.capacity),access:text(t.access),operator:text(t.operator),phone:text(t.phone||t['contact:phone']),website:/^https?:[/][/]/.test(t.website||'')?text(t.website,500):'',category:b.category};}).filter(x=>coordinate(x.coords)&&x.distance<=radius&&x.access!=='private').sort((a,b)=>a.distance-b.distance).slice(0,40);
-    const data={items,source:'OpenStreetMap',liveAvailability:false,updatedAt:now()};cache.set(key,{time:now(),data});if(cache.size>150)cache.delete(cache.keys().next().value);return data;
+    const data={items,source,liveAvailability:false,updatedAt:now()};cache.set(key,{time:now(),data});if(cache.size>150)cache.delete(cache.keys().next().value);return data;
+    })();nearbyPending.set(key,operation);try{return await operation;}finally{nearbyPending.delete(key);}
   }
   async function dispatch({path,method='GET',body:b={},user:u,query=new URLSearchParams()}) {
     try {
@@ -141,7 +163,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
         const data={items:(raw.features||[]).filter(f=>coordinate(f.geometry?.coordinates)).map(f=>({coords:f.geometry.coordinates.slice(0,2),label:[f.properties.name,f.properties.street,f.properties.housenumber,f.properties.city||f.properties.town||f.properties.village,f.properties.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}))};
         cache.set(key,{time:now(),data});if(cache.size>200)cache.delete(cache.keys().next().value);return {status:200,data};
       }
-      if(path==='capabilities'&&method==='GET')return {status:200,data:{version:'0.72',accountSync:databaseAvailable(),professionalRouting:professionalAvailable(),basicRouting:['car','foot','bike'],liveTraffic:false,liveSpeedCameras:false,parkingPayments:false,checkout:false,backgroundGPS:false,vision:{camera:true,dashcam:true,signScan:'experimental',laneWarning:false,distanceWarning:false}}};
+      if(path==='capabilities'&&method==='GET')return {status:200,data:{version:'0.73',accountSync:databaseAvailable(),professionalRouting:professionalAvailable(),basicRouting:['car','foot','bike'],liveTraffic:true,trafficSource:'NDW',trafficAwareETA:'reported-delays',liveSpeedCameras:false,parkingPayments:false,checkout:false,backgroundGPS:false,vision:{camera:true,dashcam:true,signScan:'experimental',laneWarning:false,distanceWarning:false}}};
       if(path==='catalog'&&method==='GET')return {status:200,data:{...state.catalog,checkoutAvailable:false}};
       if(path==='nearby'&&method==='POST')return {status:200,data:await nearby(b)};
       if(path==='reports'&&method==='GET') {
@@ -182,7 +204,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
         for(const expense of state.expenses)if(expense.userId===u.id&&expense.tripId===b.id)expense.tripId=null;result={ok:true};
       } else if(path==='expense') {
         requireConfiguredFeature(u,'trips');
-        const old=b.id?owned(state.expenses,u,b.id):null;
+        if(b.id&&!UUID.test(b.id))error(400,'Ongeldige uitgave.');const old=b.id?state.expenses.find(x=>x.id===b.id):null;if(old&&old.userId!==u.id)error(404,'Niet gevonden in jouw account.');
         if(!/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')||!Number.isFinite(Date.parse(b.date))||new Date(b.date).toISOString().slice(0,10)!==b.date||!Number.isInteger(b.amountCents)||!finite(b.amountCents,1,100000000)||!EXPENSE_TYPES.includes(b.category)||!text(b.vendor,100))error(400,'Controleer datum, bedrag, categorie en leverancier.');
         if(b.tripId&&!state.trips.some(t=>t.id===b.tripId&&t.userId===u.id))error(400,'Kies een rit uit je eigen account.');
         if(!old&&state.expenses.filter(x=>x.userId===u.id).length>=1500)error(400,'Je kunt maximaal 1500 uitgaven bewaren.');
@@ -190,7 +212,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
         if(b.receipt===null||b.receipt==='')receipt='';else if(b.receipt!==undefined){if(!image(b.receipt))error(400,'Kies een bonfoto van maximaal 95 kB.');receipt=b.receipt;}
         const used=state.expenses.filter(x=>x.userId===u.id&&x!==old).reduce((n,x)=>n+(x.receipt?.length||0),0);
         if(used+receipt.length>6000000)error(400,'De ruimte voor bonfoto’s is vol. Verwijder eerst een oude foto; de uitgave kan zonder foto worden bewaard.');
-        const record={id:old?.id||uuid(),userId:u.id,date:b.date,amountCents:b.amountCents,category:b.category,vendor:text(b.vendor,100),kind:b.kind==='Zakelijk'?'Zakelijk':'Privé',note:text(b.note,2000),tripId:b.tripId||null,receipt,createdAt:old?.createdAt||now(),updatedAt:now()};
+        const record={id:old?.id||b.id||uuid(),userId:u.id,date:b.date,amountCents:b.amountCents,category:b.category,vendor:text(b.vendor,100),kind:b.kind==='Zakelijk'?'Zakelijk':'Privé',note:text(b.note,2000),tripId:b.tripId||null,receipt,createdAt:old?.createdAt||now(),updatedAt:now()};
         if(old)Object.assign(old,record);else state.expenses.push(record);result=record;
       } else if(path==='expense-delete'){const record=owned(state.expenses,u,b.id);state.expenses=state.expenses.filter(x=>x!==record);result={ok:true};
       } else if(path==='plan') {

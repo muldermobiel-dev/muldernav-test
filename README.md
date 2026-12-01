@@ -1,16 +1,19 @@
-# MulderNav 0.72 · Your daily journey
+# MulderNav 0.73 · Navigation repair
 
-The 0.72 web update adds My Day, editable/reorderable multi-stop routes and return trips, expenses with compressed receipt photos, period-aware trip totals, work-order audit history and company/team administration. It loads inside the existing Android 0.71 wrapper; no reinstall is needed.
+The 0.73 web repair makes map panels mutually exclusive and dismissible, keeps route actions reachable on phones/tablets, and prevents dismissed route requests from reopening a panel. Expense forms have bottom actions, Dutch decimal input, local draft recovery, idempotent retry IDs and the saved expense's month selected in the overview. Nearby POIs use a category-filtered Photon reverse search with Overpass failover and a labelled stale cache.
 
+Named vehicles synchronize separately with dimensions and mandatory per-vehicle ferry/toll/motorway preferences. Saved routes and recalculations inherit those preferences; provider responses that violate them are rejected. A quick road-report button is available during navigation, and community reports refresh on other maps every 15 seconds. The public NDW situation feed supplies real Dutch queue/incident geometry with source time and stale indicators; reported queue delays are estimated into route alternatives and ETA. This is not a complete traffic-speed network or congestion-optimized dynamic rerouting.
+
+This update loads inside the existing Android 0.71 wrapper; no reinstall is needed.
 The original six-second navy/cyan startup sequence and cinematic noise sweep, bass impact and tail are restored. Android includes a local copy of the same effect. Mute and replay remain available in Settings.
 
-The Mobility screens include route stops, cloud places/preferences, trip details/exports, nearby places, parking timers, community reports, company work orders, opt-in fleet location sharing, package administration and the Vision camera lab. Payments, official live traffic/speed cameras and validated lane/distance assistance are not connected.
+The Mobility screens include route stops, cloud places/preferences, trip details/exports, nearby places, parking timers, community reports, company work orders, opt-in fleet location sharing, package administration and the Vision camera lab. Payments, an official speed-camera feed and validated lane/distance assistance are not connected.
 
 The Android 0.71 wrapper adds microphone permission requested when recording, the system file picker, local CSV/video export through Android's save picker, and native printing/PDF. Existing Android Auto source is retained; on-road/car-host behavior still requires device testing.
 
 The existing MulderNav test application, with one responsive interface for the web app and Android wrapper. Account, routing, Vision Pro, voice, trips and business APIs remain in place.
 
-Run `npm install`, then `npm start`. Local development: `npm run dev -- --port 4173`. Regression checks: `npm test`.
+Run `npm ci`, then `npm start`. Local development: `npm run dev -- --port 4173`. Regression checks: `npm test`.
 
 ## Interface
 
@@ -29,14 +32,15 @@ Run `npm install`, then `npm start`. Local development: `npm run dev -- --port 4
 - `public/assets/legacy.css`: retained styles for existing modules.
 - `android/`: Android wrapper with Dutch native speech and persistent cookies.
 
-`DATABASE_URL` enables account and business data persistence. `VALHALLA_URL` enables the limited professional routing test. The existing test service is https://muldernav-test.onrender.com.
+`DATABASE_URL` enables account and business data persistence. `VALHALLA_URL` enables routing with vehicle dimensions and avoid preferences. `OVERPASS_URL` optionally selects an additional nearby POI provider. The default POI providers are public services, with no availability guarantee; larger production use requires a dedicated provider. NDW traffic comes from https://opendata.ndw.nu/actueel_beeld.xml.gz (DATEX II, situation messages). The existing test service is https://muldernav-test.onrender.com.
 
 ## Verification and limitations
 
-The 28 regression checks cover account boundaries, sequential work-order transitions, immutable delivery proofs, receipt ownership/amounts, role changes and offboarding, revoked invitations/access, trip deletion tombstones, route-leg arrival normalization, selected-period totals, asset serving and script syntax. Browser QA used an isolated in-memory team: completing and signing a work order, saving a EUR 12.34 parking expense, downloading/inspecting its CSV, editing stop order and calculating a real Utrecht–Amsterdam–Amersfoort route. End-to-end photo selection in the cloud browser was interrupted; native Android photo selection and PDF require device testing. No QA data is included in production.
+The 43 regression checks cover account boundaries, work-order transitions/proofs, receipt ownership/amounts/idempotency and rollback, vehicle profile synchronization, role changes, trip deletion tombstones, provider failover/cache, assets/script syntax, NDW validity/parsing, directional queue matching, vehicle costing and rejection of routes violating avoid preferences.
 
-This remains test navigation without live traffic. Tractor and waterways are not connected; professional profiles are limited tests. Vision Pro has an experimental manual sign scan; validated lane and distance warnings are not connected. The cloud browser has no WebGL; 3D rendering and real Android GPS, speech and background behavior require device testing.
+Browser QA uses an isolated in-memory team and simulated GPS at a public Utrecht test point. It verified Dutch decimal and prior-month expense saves, retained input on a simulated server failure, receipt photo selection/compression/save/readback, responsive route start/close controls at 390 × 844 and 880 × 1024, community reports appearing in a second client, actual nearby parking/fuel results and real multi-stop routes. No test accounts, fake GPS or QA data are shipped.
 
+Tractor and waterways are not connected; professional dimensions remain limited by the routing provider's map coverage. Vision Pro has an experimental manual sign scan; validated lane and distance warnings are not connected. The cloud browser has no WebGL. Real Android GPS, 3D, speech, camera/file picking, native PDF and background behavior require device testing.
 ## Daily administration
 
 - My Day combines the current day’s trips, next assigned jobs, active parking timer and current month’s expense total.

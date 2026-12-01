@@ -69,7 +69,8 @@
       M.button('Retour naar vertrek',()=>{const points=collect();if(points.length>=8)throw Error('Er is ruimte voor maximaal acht routepunten.');points.push(structuredClone(points[0]));renderStops(points);},controls,'mw-button secondary');
       M.button('Volgorde omkeren',()=>renderStops(snapshot().reverse()),controls,'mw-text-button');
       const options=M.node('div','mw-toggle-row',undefined,editor);checks={};
-      for(const [key,label] of [['motorway','Snelwegen vermijden'],['toll','Tol vermijden'],['ferry','Veerboten vermijden']]){const wrapper=M.node('label','mw-check',undefined,options),input=M.node('input','',undefined,wrapper);input.type='checkbox';input.checked=plan?.avoid?.includes(key)||false;wrapper.append(document.createTextNode(label));checks[key]=input;}
+      if(readStore('professional')?.avoid?.length)M.node('p','mw-fine','De vaste vermijdopties van je voertuig gelden ook voor bewaarde routes. Wijzig deze bij Mijn voertuigen.',editor);
+      for(const [key,label] of [['motorway','Snelwegen vermijden'],['toll','Tol vermijden'],['ferry','Veerboten vermijden']]){const wrapper=M.node('label','mw-check',undefined,options),input=M.node('input','',undefined,wrapper);input.type='checkbox';const fixed=readStore('professional')?.avoid?.includes(key)||false;input.checked=fixed||(plan?.avoid||[]).includes(key);input.disabled=fixed;wrapper.append(document.createTextNode(label));checks[key]=input;}
       name=M.field(editor,'Routenaam','text',plan?.name||'',{placeholder:'Bijvoorbeeld mijn vaste werkroute'});
       const actions=M.actions(editor),avoid=()=>Object.keys(checks).filter(key=>checks[key].checked);
       M.button('Bereken mijn route',()=>M.planRoute(collect(),avoid()),actions,'mw-button primary');
@@ -84,7 +85,7 @@
     if(!identity){M.node('p','mw-muted','Log in om routes op al je apparaten te bewaren.',saved);return;}
     const plans=await M.request('plans');if(sequence!==M.sequence)return;
     if(!plans.length)M.empty(saved,'Je vaste routes komen hier','Bewaar hierboven een rit die je vaker maakt.','map');
-    const applyProfile=plan=>{if(document.body.classList.contains('navview'))throw Error('Stop eerst de actieve navigatie.');writeStore('professional',{...(readStore('professional')||{}),type:plan.type});updateProfileLabel();profile.querySelector('span').textContent=(navProfiles.find(p=>p[0]===plan.type)||navProfiles[0])[1];};
+    const applyProfile=plan=>{if(document.body.classList.contains('navview'))throw Error('Stop eerst de actieve navigatie.');if(M.activateVehicleType)M.activateVehicleType(plan.type);else writeStore('professional',{...(readStore('professional')||{}),type:plan.type});updateProfileLabel();profile.querySelector('span').textContent=(navProfiles.find(p=>p[0]===plan.type)||navProfiles[0])[1];};
     for(const plan of plans){
       const card=M.node('article','mw-saved-route',undefined,saved),heading=M.node('div','mw-saved-route-heading',undefined,card);M.node('strong','',plan.name,heading);M.node('span','mw-chip',(navProfiles.find(p=>p[0]===plan.type)||navProfiles[0])[1],heading);
       const path=M.node('ol','mw-route-path',undefined,card);for(const stop of plan.stops)M.node('li','',stop.label,path);

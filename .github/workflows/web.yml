@@ -7,6 +7,7 @@ on:
       - 'public/**'
       - 'tests/**'
       - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/web.yml'
   workflow_dispatch:
 permissions:
@@ -19,5 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install dependencies
+        run: npm ci
       - name: Run web and access-control tests
         run: node --test tests/*.test.js
