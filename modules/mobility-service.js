@@ -130,7 +130,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
     // Photon supports a bounded reverse POI search, avoiding an expensive Overpass
     // query for the common case. Both responses are checked against category/radius.
     const categoryTags={parking:['amenity:parking'],fuel:['amenity:fuel'],charging:['amenity:charging_station'],food:['amenity:restaurant','amenity:fast_food','amenity:cafe'],toilets:['amenity:toilets'],camper:['tourism:caravan_site','tourism:camp_site'],marina:['leisure:marina']};
-    const headers={'Accept':'application/json','User-Agent':'MulderNav/0.74 (+https://muldernav-test.onrender.com/; https://github.com/muldermobiel-dev/muldernav-test/issues)'};
+    const headers={'Accept':'application/json','User-Agent':'MulderNav/0.75 (+https://muldernav-test.onrender.com/; https://github.com/muldermobiel-dev/muldernav-test/issues)'};
     const params=new URLSearchParams({lon:String(b.coords[0]),lat:String(b.coords[1]),radius:String(radius/1000),limit:'40'});for(const tag of categoryTags[b.category])params.append('osm_tag',tag);
     let raw=null,source='OpenStreetMap · Overpass',emptyPhoton=false;
     try{
@@ -163,7 +163,7 @@ function createMobilityService({ users, jobs, persist, databaseAvailable = () =>
         const data={items:(raw.features||[]).filter(f=>coordinate(f.geometry?.coordinates)).map(f=>({coords:f.geometry.coordinates.slice(0,2),label:[f.properties.name,f.properties.street,f.properties.housenumber,f.properties.city||f.properties.town||f.properties.village,f.properties.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}))};
         cache.set(key,{time:now(),data});if(cache.size>200)cache.delete(cache.keys().next().value);return {status:200,data};
       }
-      if(path==='capabilities'&&method==='GET')return {status:200,data:{version:'0.74',accountSync:databaseAvailable(),professionalRouting:professionalAvailable(),basicRouting:['car','foot','bike'],liveTraffic:true,trafficSource:'NDW',trafficAwareETA:'reported-delays',automaticTrafficRouting:true,liveSpeedCameras:false,parkingPayments:false,checkout:false,backgroundGPS:false,vision:{camera:true,dashcam:true,signScan:'experimental',laneWarning:false,distanceWarning:false}}};
+      if(path==='capabilities'&&method==='GET')return {status:200,data:{version:'0.75',accountSync:databaseAvailable(),professionalRouting:professionalAvailable(),basicRouting:['car','foot','bike'],liveTraffic:true,trafficSource:'NDW',trafficAwareETA:'reported-delays',automaticTrafficRouting:true,liveSpeedCameras:false,parkingPayments:false,checkout:false,backgroundGPS:false,vision:{camera:true,dashcam:true,signScan:'experimental',laneWarning:false,distanceWarning:false}}};
       if(path==='catalog'&&method==='GET')return {status:200,data:{...state.catalog,checkoutAvailable:false}};
       if(path==='nearby'&&method==='POST')return {status:200,data:await nearby(b)};
       if(path==='reports'&&method==='GET') {

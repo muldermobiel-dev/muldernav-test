@@ -1,4 +1,8 @@
-# MulderNav 0.74 · Traffic during navigation
+# MulderNav 0.75 · Responsive UI polish
+
+The 0.75 web update groups map actions so the road-report button cannot cover location controls or the journey panel. Phone controls sit above the active panel. Short portrait and landscape layouts reserve separate space for the masthead, GPS/traffic labels, content and bottom navigation. Route details scroll independently while start and close actions remain visible, including at 320 × 640 and 844 × 390.
+
+Workspace headers, form actions, stats, cards, file inputs and long labels fit narrow screens. Notices occupy their own footer instead of covering form buttons. Generic dialogs have a persistent title/close bar and respect the visible viewport; navigation HUD, lane guidance, traffic status and cockpit controls reserve space based on their rendered heights. Administration is also reachable through the mobile module overview for existing admins. Startup graphics and sound are unchanged.
 
 The 0.74 update reviews the remaining route every minute while navigation is visible and GPS is recent and accurate. It adds forward-looking NDW delay to the remaining ETA. When a returned alternative saves at least 120 seconds and 8% of the current remaining time, it can replace the route without resetting the trip. Stops and mandatory vehicle preferences are retained. Automatic changes pause near an upcoming turn, after moving too far during a request, for three minutes after a switch, and when native car-host navigation owns the trip. Stopping or hiding the app invalidates pending responses. No background-GPS support is claimed.
 
@@ -34,6 +38,7 @@ Run `npm ci`, then `npm start`. Local development: `npm run dev -- --port 4173`.
 - `public/assets/navigation.js`: existing navigation, accounts and modules.
 - `public/assets/signature.js` and `signature.css`: responsive shell and presentation.
 - `public/assets/legacy.css`: retained styles for existing modules.
+- `public/assets/ui-polish.js` and `ui-polish.css`: layout measurement, contained dialogs and responsive UI refinements.
 - `android/`: Android wrapper with Dutch native speech and persistent cookies.
 
 `DATABASE_URL` enables account and business data persistence. `VALHALLA_URL` enables routing with vehicle dimensions and avoid preferences. `OVERPASS_URL` optionally selects an additional nearby POI provider. The default POI providers are public services, with no availability guarantee; larger production use requires a dedicated provider. NDW traffic comes from https://opendata.ndw.nu/actueel_beeld.xml.gz (DATEX II, situation messages). The existing test service is https://muldernav-test.onrender.com.
@@ -43,6 +48,8 @@ Run `npm ci`, then `npm start`. Local development: `npm run dev -- --port 4173`.
 The 52 regression checks cover account boundaries, work-order transitions/proofs, receipt ownership/amounts/idempotency and rollback, vehicle profile synchronization, role changes, trip deletion tombstones, provider failover/cache, assets/script syntax, NDW validity/parsing, directional queue matching, vehicle costing, rejection of routes violating avoid preferences, remaining-route projection, stale or mixed-publication traffic, alternative thresholds, cache delay updates and late response cancellation.
 
 Browser QA uses an isolated in-memory team and simulated GPS at a public Utrecht test point. It verified Dutch decimal and prior-month expense saves, retained input on a simulated server failure, receipt photo selection/compression/save/readback, responsive route start/close controls at 390 × 844 and 880 × 1024, community reports appearing in a second client, actual nearby parking/fuel results and real multi-stop routes. The 0.74 traffic browser test uses controlled routes, GPS and congestion: the 20-minute route switches to a 7-minute alternative while preserving navigation; with automatic changes disabled the original route remains with a 10-minute reported delay. No test accounts, fake GPS or QA data are shipped.
+
+The 0.75 UI audit checked the module screens at phone widths 320 and 390, portrait tablet width 880, desktop 1363 × 936 and landscape 844 × 390, plus the account dialog at reduced height 390 × 500. DOM geometry checks and visual inspection covered map-panel overlap, horizontal overflow, reachable route start/close actions, scrolled expense and vehicle forms, work-order details, settings notices, account registration and Voice Studio. These are browser layout checks using simulated GPS, not physical-device or driving validation.
 
 Tractor and waterways are not connected; professional dimensions remain limited by the routing provider's map coverage. Vision Pro has an experimental manual sign scan; validated lane and distance warnings are not connected. The cloud browser has no WebGL. Real Android GPS, 3D, speech, camera/file picking, native PDF and background behavior require device testing.
 ## Daily administration

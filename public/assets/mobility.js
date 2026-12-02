@@ -79,6 +79,7 @@
     modules.unshift(['vehicles','truck','Mijn voertuigen','Eigen afmetingen, veerponten, tol en snelwegen vermijden.','PERSOONLIJK'],['traffic','locate','Verkeer & omrijden','Files op de kaart en automatisch een snellere route.','ONDERWEG']);
     modules.unshift(['day','sun','Mijn dag','Je volgende opdracht, ritten en parkeertimer.','VANDAAG']);
     modules.splice(4,0,['expenses','work','Kosten & bonnen','Brandstof, parkeren en bonnetjes bij je ritten.','ADMINISTRATIE']);
+    if(identity?.role==='admin')modules.push(['admin','settings','Beheer','Pakketten, prijzen en toegang beheren.','BEHEER']);
     const cards=modules.map(([id,icon,title,sub,tag])=>{const b=M.button('',()=>id==='vision'?(M.close(),showVisionPro()):M.open(id),grid,'mw-module');b.innerHTML='<span class="mw-module-icon">'+uiIcon(icon,25)+'</span><small>'+tag+'</small><strong>'+escape(title)+'</strong><p>'+escape(sub)+'</p>';return {b,search:(title+' '+sub+' '+tag).toLowerCase()};});search.oninput=()=>cards.forEach(x=>x.b.hidden=!x.search.includes(search.value.toLowerCase()));
     if(!identity)M.loginCard();
   };
