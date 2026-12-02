@@ -70,3 +70,9 @@ body.navview #hudbottom #speedcluster{box-sizing:border-box;width:100%;min-width
 body.navview #speedcluster>span:not(#limitSign){min-width:0;flex:1}
 body.navview #hudspeed{white-space:nowrap;font-size:19px!important}
 @media(orientation:landscape) and (max-height:600px){body.navview #hudbottom{width:auto!important}body.navview #hudbottom #speedcluster{width:158px}}
+
+#routeTrafficStatus{position:fixed;left:24px;bottom:115px;z-index:1100;max-width:calc(100vw - 48px);padding:8px 12px;border:1px solid #8ad2b32b;border-radius:11px;background:#132d36ef;color:#b8e3d3;font-size:11px;line-height:1.45;box-shadow:0 4px 20px #0002;pointer-events:none}
+#routeTrafficStatus[hidden]{display:none!important}
+#routeTrafficStatus.stale{color:#e4c69e;border-color:#dbb47740;background:#2c2d30ef}
+@media(max-width:999px){#routeTrafficStatus{left:14px;bottom:101px;max-width:calc(100vw - 28px);font-size:10px;padding:4px 9px}}
+@media(orientation:landscape) and (max-height:600px){#routeTrafficStatus{left:16px;bottom:80px;max-width:43vw}}

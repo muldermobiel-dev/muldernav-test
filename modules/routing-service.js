@@ -1,7 +1,7 @@
 'use strict';
 const {normalizeRoutes}=require('./route-normalizer');
 const {routeTraffic}=require('./traffic-service');
-const {coordinate,distance}=require('./mobility-service');
+const {coordinate}=require('./mobility-service');
 const BASIC={car:['https://router.project-osrm.org/route/v1/driving/','https://routing.openstreetmap.de/routed-car/route/v1/driving/'],bike:['https://routing.openstreetmap.de/routed-bike/route/v1/driving/'],foot:['https://routing.openstreetmap.de/routed-foot/route/v1/driving/']};
 const TYPES=['car','foot','bike','truck','bus','van','camper','trailer','motor','moped'];
 const DIMENSIONS=['truck','bus','van','camper','trailer'];
@@ -63,6 +63,7 @@ function createRoutingService({fetchImpl=(...args)=>fetch(...args),valhallaURL=(
       if(!TYPES.includes(type))failure(400,'Voor deze voertuigcategorie is nog geen geschikte routekaart aangesloten.');
       if(DIMENSIONS.includes(type)&&!allows(user,'professional',type))failure(403,'Voor deze voertuigcategorie heb je actieve toegang nodig.');
       const avoid=requestedAvoid(b),key=JSON.stringify({...b,type,avoid});
+      const trafficPending=trafficService?trafficService.snapshot():Promise.resolve(null);
       let data=cache.get(key)?.until>now()?structuredClone(cache.get(key).data):null;
       if(!data){
         if(pending.has(key))data=structuredClone(await pending.get(key));
@@ -73,7 +74,7 @@ function createRoutingService({fetchImpl=(...args)=>fetch(...args),valhallaURL=(
               failure(502,'De routeproviders reageren tijdelijk niet. Probeer opnieuw.');
             }
             const base=valhallaURL();if(!base)failure(503,'Routering met voertuigvoorkeuren is tijdelijk niet beschikbaar.');
-            const payload=buildValhallaRequest({...b,type,avoid}),response=await fetchImpl(base.replace(/\/+$/,'')+'/route',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'MulderNav/0.73','X-Client-Id':'muldernav-test.onrender.com'},body:JSON.stringify(payload),signal:AbortSignal.timeout(28000)});
+            const payload=buildValhallaRequest({...b,type,avoid}),response=await fetchImpl(base.replace(/\/+$/,'')+'/route',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'MulderNav/0.74','X-Client-Id':'muldernav-test.onrender.com'},body:JSON.stringify(payload),signal:AbortSignal.timeout(28000)});
             if(!response.ok)failure(422,'Geen route gevonden voor dit voertuig en deze voorkeuren. Controleer de routepunten of pas je instellingen aan.');
             const raw=await response.json(),routes=[raw.trip,...(raw.alternates||[]).map(x=>x.trip)].filter(Boolean).map(normalizeValhallaTrip).filter(r=>respectsAvoid(r,avoid));
             if(!routes.length)failure(422,'Geen route gevonden die '+avoid.map(x=>({ferry:'veerponten',toll:'tolwegen',motorway:'snelwegen'})[x]).join(' en ')+' vermijdt. De voorkeuren zijn niet genegeerd.');
@@ -82,10 +83,12 @@ function createRoutingService({fetchImpl=(...args)=>fetch(...args),valhallaURL=(
           try{data=await operation;cache.set(key,{data:structuredClone(data),until:now()+30000});if(cache.size>80)cache.delete(cache.keys().next().value);}finally{pending.delete(key);}
         }
       }
-      const traffic=trafficService?await trafficService.snapshot():null;
+      const traffic=await trafficPending;
       for(const r of data.routes){
         r.baseDuration=r.duration;r.traffic=routeTraffic(r,traffic);
-        if(r.traffic.delaySeconds){r.duration+=r.traffic.delaySeconds;for(const incident of r.traffic.incidents){let closest=null;for(const leg of r.legs)for(const step of leg.steps){const location=step.maneuver?.location;if(!location||step.maneuver.type==='arrive')continue;const meters=distance(location,incident.coords);if(!closest||meters<closest.meters)closest={step,leg,meters};}if(closest){closest.step.duration+=incident.delaySeconds;closest.leg.duration+=incident.delaySeconds;}}}
+        // Keep maneuver times free of incident delays. During navigation the
+        // remaining geometry is reassessed, so a queue already passed is removed.
+        r.duration+=r.traffic.delaySeconds;
       }
       data.routes.sort((a,b)=>a.duration-b.duration);normalizeRoutes(data);return {status:200,data};
     }catch(error){return {status:error.status||502,data:{error:error.status?error.message:'Route berekenen is tijdelijk niet gelukt. Je voertuigvoorkeuren blijven bewaard.'}};}

@@ -58,7 +58,7 @@ function createTrafficService({fetchImpl=(...args)=>fetch(...args),now=()=>Date.
     if(now()<retryAfter)return cached?{...cached,stale:true,error:lastError}:{source:'NDW',publishedAt:null,stale:true,items:[],error:lastError};
     pending=(async()=>{
       try{
-        const response=await fetchImpl(FEED,{headers:{'User-Agent':'MulderNav/0.73','Cache-Control':'no-cache'},signal:AbortSignal.timeout(14000)});
+        const response=await fetchImpl(FEED,{headers:{'User-Agent':'MulderNav/0.74','Cache-Control':'no-cache'},signal:AbortSignal.timeout(14000)});
         if(!response.ok)throw Error('NDW reageert tijdelijk niet.');
         const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;if(size>2*1024*1024)throw Error('Verkeersbestand te groot.');chunks.push(chunk);}
         let bytes=Buffer.concat(chunks);if(bytes[0]===0x1f&&bytes[1]===0x8b)bytes=gunzipSync(bytes,{maxOutputLength:12*1024*1024});
@@ -78,15 +78,23 @@ function routeTraffic(route,traffic){
     if(item.type!=='traffic'||item.geometry.type!=='LineString'||!item.delaySeconds)continue;
     const line=item.geometry.coordinates;let matched=0,samples=0,routeIndex=Infinity;
     for(let n=0;n<line.length-1;n+=Math.max(1,Math.floor(line.length/10))){
-      const point=line[n],next=line[Math.min(n+1,line.length-1)];samples++;
+      const point=line[n],next=line[Math.min(n+1,line.length-1)],k=Math.cos(point[1]*Math.PI/180);samples++;
       for(let j=1;j<coords.length;j++){
-        const a=coords[j-1],b=coords[j],k=Math.cos(point[1]*Math.PI/180),x=(b[0]-a[0])*k,y=b[1]-a[1],px=(point[0]-a[0])*k,py=point[1]-a[1],length=x*x+y*y;
+        const a=coords[j-1],b=coords[j],x=(b[0]-a[0])*k,y=b[1]-a[1],px=(point[0]-a[0])*k,py=point[1]-a[1],length=x*x+y*y;
         const t=Math.max(0,Math.min(1,(px*x+py*y)/(length||1))),near=Math.hypot(px-t*x,py-t*y)*111000;
         const dx=(next[0]-point[0])*k,dy=next[1]-point[1],alignment=(x*dx+y*dy)/(Math.hypot(x,y)*Math.hypot(dx,dy)||1);
         if(near<45&&alignment>.5){matched++;routeIndex=Math.min(routeIndex,j);break;}
       }
     }
-    if(samples&&matched/samples>=.5)incidents.push({id:item.id,type:item.type,delaySeconds:Math.round(item.delaySeconds*matched/samples),queueMeters:item.queueMeters,coords:coords[routeIndex]});
+    // A clipped remaining route may start inside the final part of a queue.
+    // Allow a partial overlap only when its start is closely on the queue and
+    // both geometries agree on direction; a nearby crossing is insufficient.
+    let startsInside=false;
+    if(matched&&matched/samples<.5){
+      const p=coords[0],q=coords[1],k=Math.cos(p[1]*Math.PI/180),rx=(q[0]-p[0])*k,ry=q[1]-p[1];
+      for(let j=1;j<line.length;j++){const a=line[j-1],b=line[j],x=(b[0]-a[0])*k,y=b[1]-a[1],px=(p[0]-a[0])*k,py=p[1]-a[1],t=Math.max(0,Math.min(1,(px*x+py*y)/(x*x+y*y||1)));if(Math.hypot(px-t*x,py-t*y)*111000<15&&(x*rx+y*ry)/(Math.hypot(x,y)*Math.hypot(rx,ry)||1)>.8){startsInside=true;break;}}
+    }
+    if(samples&&(matched/samples>=.5||startsInside))incidents.push({id:item.id,type:item.type,delaySeconds:Math.round(item.delaySeconds*matched/samples),queueMeters:item.queueMeters,coords:coords[routeIndex]});
   }
   return {available:true,publishedAt:traffic.publishedAt,delaySeconds:Math.min(10800,incidents.reduce((n,x)=>n+x.delaySeconds,0)),incidents,estimated:true};
 }
