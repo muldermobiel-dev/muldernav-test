@@ -92,7 +92,7 @@
   const oldDraw=drawChoices;drawChoices=function(){oldDraw();const route=availableRoutes[selectedRoute];if(!route)return;const info=document.createElement('p');info.className='route-traffic-summary';info.textContent=route.traffic?.available?(route.traffic.delaySeconds?'NDW · circa '+Math.round(route.traffic.delaySeconds/60)+' min gemelde vertraging meegerekend.':'NDW · geen filevertraging gemeld op deze route.'):'Actuele filevertraging tijdelijk niet beschikbaar.';const footer=preview.querySelector('.route-actions');if(footer)footer.before(info);const note=preview.querySelector('.route-footnote');if(note)note.textContent='NDW-verkeersmeldingen · aankomsttijd blijft een schatting';};
   const oldSync=sync3d;sync3d=function(...args){const result=oldSync(...args);schedulePaint();return result;};
   new MutationObserver(schedulePaint).observe(preview,{attributes:true,attributeFilter:['hidden']});
-  map.on('moveend',()=>{schedulePaint();refresh();});document.addEventListener('muldernav:location',event=>{lastFix=Date.now();accuracy=event.detail?.accuracy??accuracy;refresh();});
+  map.on('moveend',()=>{if(document.body.classList.contains('navview'))return;schedulePaint();refresh();});document.addEventListener('muldernav:location',event=>{lastFix=Date.now();accuracy=event.detail?.accuracy??accuracy;refresh();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});setInterval(()=>refresh(),15000);
   refresh(true);
 })();

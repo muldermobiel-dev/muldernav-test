@@ -6,9 +6,15 @@
   const native=()=>window.MulderNavCar||window.webkit?.messageHandlers?.MulderNavCar;
   window.MulderCarStatus=state=>{
     if(!state||typeof state!=='object')return;
-    M.car={platform:String(state.platform||''),connected:state.connected===true,navigating:state.navigating===true,version:String(state.version||'')};
+    M.car={platform:String(state.platform||''),connected:state.connected===true,projected:state.projected===true,navigating:state.navigating===true,version:String(state.version||''),installSource:typeof state.installSource==='string'?state.installSource:null,playInstalled:state.playInstalled===true};
     document.dispatchEvent(new CustomEvent('muldernav:car-status',{detail:M.car}));
   };
+  function paintConnection(){
+    const status=e('carConnectionStatus'),installation=e('carInstallationStatus'),car=M.car;
+    if(status)status.textContent=!car?'Open deze pagina in de Android-app.':car.connected?'MulderNav is geopend op het autoscherm.':car.projected?'Android Auto is verbonden · MulderNav is nog niet geopend op het autoscherm.':'Er is geen MulderNav-sessie op het autoscherm actief.';
+    if(installation)installation.textContent=!car?'Gebruik de Google Play-testversie voor Android Auto.':car.installSource===null?'App '+car.version+' · Werk de app bij om ook de installatiebron te controleren.':'App '+car.version+' · '+(car.playInstalled?'Geïnstalleerd via Google Play.':'Niet via Google Play geïnstalleerd. Voor Android Auto is een vertrouwde testinstallatie nodig.');
+  }
+  document.addEventListener('muldernav:car-status',paintConnection);
   const speak=window.mulderSpeakGuidance;
   window.mulderSpeakGuidance=(...args)=>{if(!M.car?.navigating)speak?.(...args);};
   function send(force=false){
@@ -25,13 +31,17 @@
   new MutationObserver(()=>{if(pending)return;pending=true;setTimeout(()=>{pending=false;send();},250);}).observe(document.body,{attributes:true,attributeFilter:['class']});
   setInterval(()=>send(),2000);document.addEventListener('visibilitychange',()=>send(true));setTimeout(()=>send(true),1500);
   M.renderers.car=async()=>{
-    M.title('Ook op je autoscherm.','Je route en favoriete plekken, met bediening voor onderweg.');
-    const hero=M.card(M.content,'Android Auto & Apple CarPlay','De webfuncties werken in je huidige app. Voor een autoscherm is de nieuwe native app nodig.');
-    M.node('span','mw-status-pill',M.car?M.car.platform+' · '+(M.car.connected?'verbonden':'native koppeling aanwezig'):'Je gebruikt de webversie of een eerdere app',hero);
+    M.title('Je route op het autoscherm.','Controleer de verbinding en bereid je rit voor.');
+    const hero=M.card(M.content,'Android Auto','Een werkende telefoon-app betekent nog niet dat MulderNav ook op het autoscherm beschikbaar is.');
+    M.node('p','',undefined,hero).id='carConnectionStatus';
+    M.node('p','mw-fine',undefined,hero).id='carInstallationStatus';
+    paintConnection();
     const grid=M.node('div','mw-two-col',undefined,M.content);
-    for(const [title,copy] of [['Android Auto','De Android-testapp bevat een Car App Service met kaart, adreszoeken, favorieten, routeoverdracht en gesproken aanwijzingen. Testen via de Android Auto Desktop Head Unit; Google Play-publicatie en een praktijktest in de auto volgen nog.'],['Apple CarPlay','Het iOS-project bevat een native kaart en CarPlay-navigatieschermen. Voor gebruik in de auto zijn een goedgekeurd Apple CarPlay-entitlement, ondertekening en een iPhone-build nodig.']]){const c=M.card(grid,title,copy);M.node('p','mw-fine','Beschikbaarheid op een echt autoscherm is nog niet bevestigd.',c);}
-    const steps=M.card(M.content,'Zo bereid je je rit voor','Kies op je telefoon je voertuigprofiel en stel Thuis, Werk of favorieten in. Open daarna MulderNav op het autoscherm. Start daar de navigatie voor native GPS en spraak.');
+    const android=M.card(grid,'Niet in de Android Auto-apps?','Deze navigatie-app moet voor gebruik in een echte auto via een vertrouwde bron worden geïnstalleerd, bijvoorbeeld de besloten Google Play-testlink. Een los APK-bestand en de Android Auto-optie ‘Onbekende bronnen’ zijn daarvoor onvoldoende.');
+    const source=M.node('a','mw-fine','Uitleg van Android Developers',android);source.href='https://developer.android.com/training/cars/testing#test-in-real-vehicles';source.target='_blank';source.rel='noopener';
+    M.card(grid,'Apple CarPlay','Voor CarPlay zijn een goedgekeurde Apple-koppeling en een ondertekende iPhone-app nodig. Dit is nog niet beschikbaar om in de auto te testen.');
+    const steps=M.card(M.content,'Zo bereid je je rit voor','Installeer de Android Auto-testversie vanuit Google Play. Open MulderNav één keer op je telefoon, geef locatietoegang en kies je voertuigprofiel. Verbind daarna Android Auto en kies MulderNav in het appoverzicht op je autoscherm. Je kunt daar een bestemming zoeken of je voorbereide route starten.');
     M.button('Voertuigprofiel instellen',()=>{M.close();e('menuprofile')?.click();},steps);
-    M.node('p','mw-fine','Navigatie op het autoscherm is een testintegratie. Fleet-locatiedeling staat los hiervan en gaat alleen aan als je daar zelf voor kiest.',steps);
+    M.node('p','mw-fine','De autoschermkoppeling is nog in test. Werking in een echte auto is nog niet bevestigd.',steps);
   };
 })();

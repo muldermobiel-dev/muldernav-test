@@ -64,6 +64,9 @@ public final class MulderCarScreen extends Screen implements DefaultLifecycleObs
             else builder.setNavigationInfo(new RoutingInfo.Builder().setCurrentStep(step(),distance(state.nextDistance())).build());
             return builder.build();
         }
+        return previewForApi(getCarContext().getCarAppApiLevel());
+    }
+    Template previewForApi(int apiLevel){
         ItemList.Builder items=new ItemList.Builder();
         if(!state.hasLocationPermission())items.addItem(new Row.Builder().setTitle("Locatietoegang nodig").addText("Bevestig op je telefoon").setOnClickListener(()->getCarContext().requestPermissions(Arrays.asList(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),(approved,rejected)->{startPreviewLocation();state.changed();})).build());
         if(state.route!=null)items.addItem(new Row.Builder().setTitle("Start route").addText(state.route.label+" · "+String.format(Locale.forLanguageTag("nl-NL"),"%.1f km",state.route.total/1000)).setOnClickListener(state::start).build());
@@ -71,6 +74,8 @@ public final class MulderCarScreen extends Screen implements DefaultLifecycleObs
         JSONArray favorites=state.snapshot.optJSONArray("favorites");if(favorites!=null)for(int i=0;i<Math.min(3,favorites.length());i++){JSONObject p=favorites.optJSONObject(i);if(p==null)continue;items.addItem(new Row.Builder().setTitle(p.optString("name",p.optString("label","Favoriet"))).addText(p.optString("label")).setOnClickListener(()->state.choose(p)).build());}
         if(state.route==null&&(favorites==null||favorites.length()==0))items.addItem(new Row.Builder().setTitle("Jouw telefoon, jouw voorkeuren").addText("Stel voertuig en favorieten in via de app").build());
         ListTemplate list=new ListTemplate.Builder().setTitle("MulderNav").setHeaderAction(Action.APP_ICON).setSingleList(items.build()).build();
+        // API 7 added the combined map/list. Older hosts still support the list and NavigationTemplate.
+        if(apiLevel<7)return list;
         return new MapWithContentTemplate.Builder().setContentTemplate(list).setMapController(new MapController.Builder().setMapActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setIcon(new CarIcon.Builder(IconCompat.createWithResource(getCarContext(),android.R.drawable.ic_menu_zoom)).build()).setOnClickListener(map::zoom).build()).build()).build()).build();
     }
     private void simulate(){

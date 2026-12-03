@@ -58,7 +58,7 @@ function createTrafficService({fetchImpl=(...args)=>fetch(...args),now=()=>Date.
     if(now()<retryAfter)return cached?{...cached,stale:true,error:lastError}:{source:'NDW',publishedAt:null,stale:true,items:[],error:lastError};
     pending=(async()=>{
       try{
-        const response=await fetchImpl(FEED,{headers:{'User-Agent':'MulderNav/0.76','Cache-Control':'no-cache'},signal:AbortSignal.timeout(14000)});
+        const response=await fetchImpl(FEED,{headers:{'User-Agent':'MulderNav/0.77','Cache-Control':'no-cache'},signal:AbortSignal.timeout(14000)});
         if(!response.ok)throw Error('NDW reageert tijdelijk niet.');
         const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;if(size>2*1024*1024)throw Error('Verkeersbestand te groot.');chunks.push(chunk);}
         let bytes=Buffer.concat(chunks);if(bytes[0]===0x1f&&bytes[1]===0x8b)bytes=gunzipSync(bytes,{maxOutputLength:12*1024*1024});

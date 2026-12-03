@@ -16,6 +16,8 @@ import android.webkit.*;
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import androidx.car.app.connection.CarConnection;
+import androidx.lifecycle.Observer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -38,6 +40,9 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePending;
     private CarState car;
     private Runnable carObserver;
+    private CarConnection carConnection;
+    private Observer<Integer> connectionObserver;
+    private boolean projected;
 
     private boolean trusted(Uri uri){return uri!=null&&"https".equals(uri.getScheme())&&"muldernav-test.onrender.com".equalsIgnoreCase(uri.getHost())&&(uri.getPort()==-1||uri.getPort()==443)&&uri.getUserInfo()==null;}
     private boolean allowed(String permission){return checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;}
@@ -50,6 +55,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         intro=new IntroSound(this);exporter=new WebFileExporter(this);
         car=CarState.get(this);carObserver=()->runOnUiThread(()->{if(!destroyed&&web!=null&&trusted(Uri.parse(web.getUrl()==null?"":web.getUrl())))web.evaluateJavascript("window.MulderCarStatus&&window.MulderCarStatus("+carStatus()+")",null);});car.observe(carObserver);
+        carConnection=new CarConnection(this);connectionObserver=type->{projected=type!=null&&type==CarConnection.CONNECTION_TYPE_PROJECTION;carObserver.run();};carConnection.getType().observeForever(connectionObserver);
         tts=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS){ttsReady=tts.setLanguage(Locale.forLanguageTag("nl-NL"))>=0;tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());}});
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
             WebViewCompat.addWebMessageListener(web,"MulderNavSpeech",Collections.singleton(ORIGIN),(view,message,source,isMain,reply)->{
@@ -101,7 +107,12 @@ public class MainActivity extends Activity {
         ArrayList<String> grants=new ArrayList<>();for(String r:request.getResources())if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)&&allowed(Manifest.permission.CAMERA)||PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)&&allowed(Manifest.permission.RECORD_AUDIO))grants.add(r);
         if(grants.isEmpty())request.deny();else request.grant(grants.toArray(new String[0]));
     }
-    private String carStatus(){try{return new JSONObject().put("platform","Android Auto").put("connected",car.connected).put("navigating",car.navigating).put("version","0.71").toString();}catch(Exception ex){return "{}";}}
+    private String carStatus(){
+        try{
+            String installer=android.os.Build.VERSION.SDK_INT>=30?getPackageManager().getInstallSourceInfo(getPackageName()).getInstallingPackageName():getPackageManager().getInstallerPackageName(getPackageName());
+            return new JSONObject().put("platform","Android Auto").put("connected",car.connected).put("projected",projected).put("navigating",car.navigating).put("installSource",installer==null?"":installer).put("playInstalled","com.android.vending".equals(installer)).put("version",BuildConfig.VERSION_NAME).toString();
+        }catch(Exception ex){return "{}";}
+    }
     private void reply(JavaScriptReplyProxy proxy,String id,JSONObject value,String error){
         if(destroyed)return;try{JSONObject result=new JSONObject().put("id",id).put("ok",error==null);if(value!=null)result.put("data",value);if(error!=null)result.put("error",error);proxy.postMessage(result.toString());}catch(Exception ignored){}
     }
@@ -110,7 +121,7 @@ public class MainActivity extends Activity {
             if(message==null||message.length()>400000)throw new IllegalArgumentException("Het verzoek is te groot.");
             JSONObject request=new JSONObject(message);id=request.optString("id");if(id.length()>100)return;
             switch(request.optString("action")){
-                case "capabilities":reply(proxy,id,new JSONObject().put("microphone",true).put("filePicker",true).put("exports",true).put("printing",true).put("introAudio",true).put("version","0.71"),null);return;
+                case "capabilities":reply(proxy,id,new JSONObject().put("microphone",true).put("filePicker",true).put("exports",true).put("printing",true).put("introAudio",true).put("version",BuildConfig.VERSION_NAME),null);return;
                 case "export-begin":String key=exporter.begin(request.optString("name"),request.optString("mime"),request.optLong("size"));reply(proxy,id,new JSONObject().put("key",key),null);return;
                 case "export-part":exporter.append(request.optString("key"),request.optInt("part",-1),request.optString("base64"));reply(proxy,id,new JSONObject(),null);return;
                 case "export-finish":final String responseId=id;exporter.finish(request.optString("key"),error->reply(proxy,responseId,new JSONObject(),error));return;
@@ -142,6 +153,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
     @Override protected void onDestroy(){
         destroyed=true;if(car!=null&&carObserver!=null)car.remove(carObserver);if(mediaPending!=null)mediaPending.deny();if(filePending!=null)filePending.onReceiveValue(null);
+        if(carConnection!=null&&connectionObserver!=null)carConnection.getType().removeObserver(connectionObserver);
         if(exporter!=null)exporter.close();if(intro!=null)intro.close();if(tts!=null){tts.stop();tts.shutdown();}if(printView!=null)printView.destroy();if(web!=null){web.destroy();web=null;}super.onDestroy();
     }
     @Override public void onBackPressed(){
