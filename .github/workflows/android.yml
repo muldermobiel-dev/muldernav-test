@@ -23,16 +23,29 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
       - uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: muldernav-debug-signing-v1
       - name: Build Android application
-        run: gradle -p android testDebugUnitTest assembleDebug bundleDebug --no-daemon --max-workers=2
+        run: gradle -p android testDebugUnitTest testReleaseUnitTest assembleDebug bundleRelease --no-daemon --max-workers=2
+      - name: Verify Play release manifest
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifests=list(Path('android/app/build/intermediates/merged_manifests/release').rglob('AndroidManifest.xml'))
+          assert len(manifests)==1, manifests
+          root=ET.parse(manifests[0]).getroot()
+          attr='{http://schemas.android.com/apk/res/android}'
+          assert root.find('uses-sdk').get(attr+'targetSdkVersion')=='36'
+          assert root.find('application').get(attr+'debuggable')!='true'
+          print('Verified non-debuggable API 36 release bundle manifest')
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: MulderNav-0.77-Android
+          name: MulderNav-0.78-Android
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/bundle/debug/app-debug.aab
+            android/app/build/outputs/bundle/release/app-release.aab

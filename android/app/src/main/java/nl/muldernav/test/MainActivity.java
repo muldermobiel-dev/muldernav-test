@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private CarConnection carConnection;
     private Observer<Integer> connectionObserver;
     private boolean projected;
+    private android.window.OnBackInvokedCallback backCallback;
 
     private boolean trusted(Uri uri){return uri!=null&&"https".equals(uri.getScheme())&&"muldernav-test.onrender.com".equalsIgnoreCase(uri.getHost())&&(uri.getPort()==-1||uri.getPort()==443)&&uri.getUserInfo()==null;}
     private boolean allowed(String permission){return checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;}
@@ -51,7 +52,8 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(0xff050d1c);getWindow().setNavigationBarColor(0xff050d1c);
-        web=new WebView(this);web.setBackgroundColor(0xff050d1c);setContentView(web);
+        web=new WebView(this);web.setBackgroundColor(0xff050d1c);WebViewport.attach(this,web);
+        if(android.os.Build.VERSION.SDK_INT>=33){backCallback=this::handleBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,backCallback);}
         CookieManager.getInstance().setAcceptCookie(true);
         intro=new IntroSound(this);exporter=new WebFileExporter(this);
         car=CarState.get(this);carObserver=()->runOnUiThread(()->{if(!destroyed&&web!=null&&trusted(Uri.parse(web.getUrl()==null?"":web.getUrl())))web.evaluateJavascript("window.MulderCarStatus&&window.MulderCarStatus("+carStatus()+")",null);});car.observe(carObserver);
@@ -154,10 +156,13 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy(){
         destroyed=true;if(car!=null&&carObserver!=null)car.remove(carObserver);if(mediaPending!=null)mediaPending.deny();if(filePending!=null)filePending.onReceiveValue(null);
         if(carConnection!=null&&connectionObserver!=null)carConnection.getType().removeObserver(connectionObserver);
+        if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
         if(exporter!=null)exporter.close();if(intro!=null)intro.close();if(tts!=null){tts.stop();tts.shutdown();}if(printView!=null)printView.destroy();if(web!=null){web.destroy();web=null;}super.onDestroy();
     }
-    @Override public void onBackPressed(){
-        if(web==null){super.onBackPressed();return;}
-        web.evaluateJavascript("(()=>{const m=window.MulderMobility;if(m?.dialog.open){m.close();return true;}const ds=document.querySelectorAll('dialog[open]');if(ds.length){ds[ds.length-1].close();return true;}return false;})()",handled->{if(destroyed||"true".equals(handled))return;if(web.canGoBack())web.goBack();else MainActivity.super.onBackPressed();});
+    @Override public void onBackPressed(){handleBack();}
+    private void leaveActivity(){if(isTaskRoot())moveTaskToBack(true);else finish();}
+    private void handleBack(){
+        if(web==null){leaveActivity();return;}
+        web.evaluateJavascript("(()=>{const m=window.MulderMobility;if(m?.dialog.open){m.close();return true;}const ds=document.querySelectorAll('dialog[open]');if(ds.length){ds[ds.length-1].close();return true;}return false;})()",handled->{if(destroyed||"true".equals(handled))return;if(web.canGoBack())web.goBack();else leaveActivity();});
     }
 }

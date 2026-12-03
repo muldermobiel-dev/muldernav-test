@@ -1,8 +1,8 @@
-plugins { id 'com.android.application' version '8.7.3' }
+plugins { id 'com.android.application' version '8.13.2' }
 android {
     namespace 'nl.muldernav.test'
-    compileSdk 35
-    defaultConfig { applicationId 'nl.muldernav.test'; minSdk 26; targetSdk 34; versionCode 9; versionName '0.77' }
+    compileSdk 36
+    defaultConfig { applicationId 'nl.muldernav.test'; minSdk 26; targetSdk 36; versionCode 10; versionName '0.78' }
     buildFeatures { buildConfig true }
     testOptions { unitTests.includeAndroidResources = true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
