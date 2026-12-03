@@ -74,7 +74,7 @@ function createRoutingService({fetchImpl=(...args)=>fetch(...args),valhallaURL=(
               failure(502,'De routeproviders reageren tijdelijk niet. Probeer opnieuw.');
             }
             const base=valhallaURL();if(!base)failure(503,'Routering met voertuigvoorkeuren is tijdelijk niet beschikbaar.');
-            const payload=buildValhallaRequest({...b,type,avoid}),response=await fetchImpl(base.replace(/\/+$/,'')+'/route',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'MulderNav/0.75','X-Client-Id':'muldernav-test.onrender.com'},body:JSON.stringify(payload),signal:AbortSignal.timeout(28000)});
+            const payload=buildValhallaRequest({...b,type,avoid}),response=await fetchImpl(base.replace(/\/+$/,'')+'/route',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'MulderNav/0.76','X-Client-Id':'muldernav-test.onrender.com'},body:JSON.stringify(payload),signal:AbortSignal.timeout(28000)});
             if(!response.ok)failure(422,'Geen route gevonden voor dit voertuig en deze voorkeuren. Controleer de routepunten of pas je instellingen aan.');
             const raw=await response.json(),routes=[raw.trip,...(raw.alternates||[]).map(x=>x.trip)].filter(Boolean).map(normalizeValhallaTrip).filter(r=>respectsAvoid(r,avoid));
             if(!routes.length)failure(422,'Geen route gevonden die '+avoid.map(x=>({ferry:'veerponten',toll:'tolwegen',motorway:'snelwegen'})[x]).join(' en ')+' vermijdt. De voorkeuren zijn niet genegeerd.');

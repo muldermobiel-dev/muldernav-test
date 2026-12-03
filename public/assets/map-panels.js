@@ -20,7 +20,7 @@
     if(changing)return;changing=true;
     try{
       for(const [name,panel] of Object.entries(panels))if(name!==keep)panel.hidden=true;
-      openSheet(false);document.body.classList.remove('places-open','searching');
+      openSheet(false);document.body.classList.remove('places-open');if(keep!=='search')document.body.classList.remove('searching');
       if(keep!=='route')document.body.classList.remove('route-preview','preview-open');
       if(keep!=='search'){clearTimeout(searchTimer);searchAbort?.abort();searchSeq++;}
     }finally{changing=false;}
@@ -30,7 +30,7 @@
     if(!document.body.classList.contains('navview'))M.cancelMapRoute();
     closePanels();document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
     document.body.classList.remove('journey-collapsed');e('routeLoading').hidden=true;
-    pendingSave=null;search.placeholder='Zoek een adres of plaats';
+    resetRouteLoading();pendingSave=null;search.placeholder='Zoek een adres of plaats';
     map.invalidateSize();
   };
   M.returnToMap=returnToMap;
@@ -55,6 +55,7 @@
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(document.querySelector('dialog[open]'))return;returnToMap();}});
   document.addEventListener('pointerdown',event=>{
     if(event.target.closest('dialog,#placepanel,#suggestions,#routepreview,#sheet,#appmenu,#quickplaces,#allPlaces'))return;
+    if(document.body.classList.contains('preview-open')&&event.target.closest('#map,#map3d'))return;
     if(event.target.closest('#map,.maplibregl-canvas-container'))closePanels();
   },{capture:true});
   // Loading, error and close states may never leave a transparent hit target.

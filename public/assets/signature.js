@@ -49,7 +49,7 @@ shell.innerHTML=`
   </aside>
   <header id="masthead">
     <div class="wordmark"><img src="/assets/brand.svg" alt=""><span>Mulder<span>Nav</span><small>JOUW WERELD. ONDERWEG.</small></span></div>
-    <div class="masthead-right"><span class="edition">SIGNATURE <span>0.75</span></span><button id="identityShortcut" aria-label="Mijn account">${uiIcon('user')}</button></div>
+    <div class="masthead-right"><span class="edition">SIGNATURE <span>0.76</span></span><button id="identityShortcut" aria-label="Mijn account">${uiIcon('user')}</button></div>
   </header>
   <main id="journeyhub" aria-label="Plan jouw rit">
     <div class="journey-heading"><div class="eyebrow" id="journeyGreeting">GOED DAT JE ER BENT</div><h1>De wereld ligt <br>voor je<span>.</span></h1><p>Waar brengt vandaag je naartoe?</p></div>
@@ -121,7 +121,14 @@ writeStore=function(k,v){const ok=originalWriteStore(k,v);if(['recent','home','w
 updateQuickPlaces();updateRecentJourneys();updateProfileLabel();
 const statusText=e('status');
 const initialRouteClick=e('route').onclick;
-e('route').onclick=async()=>{e('routeLoading').hidden=false;document.body.classList.add('route-loading');try{await initialRouteClick()}finally{e('routeLoading').hidden=true;document.body.classList.remove('route-loading');}};
+let routeLoadingRun=0;
+function resetRouteLoading(){routeLoadingRun++;routeCalculationSerial++;e('routeLoading').hidden=true;e('route').disabled=false;document.body.classList.remove('route-loading');}
+e('route').onclick=async()=>{
+  const run=++routeLoadingRun;e('searchopen').blur();document.body.classList.remove('searching');
+  e('routeLoading').hidden=false;document.body.classList.add('route-loading');
+  try{await initialRouteClick();}finally{if(run===routeLoadingRun){e('routeLoading').hidden=true;document.body.classList.remove('route-loading');}}
+};
+const cancelLoading=document.createElement('button');cancelLoading.type='button';cancelLoading.id='cancelRouteLoading';cancelLoading.textContent='Annuleren';cancelLoading.onclick=()=>window.MulderMobility?.returnToMap();e('routeLoading').append(cancelLoading);
 const originalMessage=message;
 message=function(t){originalMessage(t);suggest.classList.add('message-panel');};
 const originalSuggestions=showSuggestions;
@@ -130,23 +137,43 @@ function focusJourney(){document.body.classList.remove('journey-collapsed');requ
 e('reopenJourney').onclick=()=>{preview.hidden=true;focusJourney();};
 e('searchopen').addEventListener('focus',()=>{document.body.classList.add('searching');preview.hidden=true;});
 e('searchopen').addEventListener('blur',()=>setTimeout(()=>document.body.classList.remove('searching'),180));
-function fitPlannedRoute(){
-  if(!activeRoute)return;
-  const coords=activeRoute.geometry.coordinates;
-  if(three&&glmap){const bounds=new maplibregl.LngLatBounds();coords.forEach(c=>bounds.extend(c));glmap.fitBounds(bounds,{padding:window.innerWidth>=1000?{top:130,bottom:100,left:510,right:120}:{top:110,bottom:Math.min(440,innerHeight*.58),left:50,right:60},pitch:35,maxZoom:16,duration:700});}
-  else if(line)map.fitBounds(line.getBounds(),{paddingTopLeft:[window.innerWidth>=1000?480:35,100],paddingBottomRight:[70,window.innerWidth>=1000?100:390],maxZoom:16});
+function fitPlannedRoute(){window.MulderRouteMap?.fit();}
+function selectPlannedRoute(index){
+  if(document.body.classList.contains('navview')||!availableRoutes[index])return;
+  selectedRoute=index;activeRoute=availableRoutes[index];routeSteps=activeRoute.legs.flatMap(l=>l.steps);stepIndex=0;lastSpoken=-1;
+  if(line)line.remove();line=L.geoJSON(activeRoute.geometry,{style:{color:'#409fff',weight:7}}).addTo(map);
+  drawChoices();
 }
 drawChoices=function(){
-  preview.replaceChildren();preview.hidden=false;document.body.classList.add('route-preview');
+  preview.replaceChildren();preview.hidden=false;preview.classList.add('route-choice-panel');preview.setAttribute('role','region');preview.setAttribute('aria-label','Routes vergelijken');document.body.classList.add('route-preview');
   const r=availableRoutes[selectedRoute];if(!r){preview.hidden=true;return;}
-  const head=document.createElement('div');head.className='route-heading';head.innerHTML='<span class="eyebrow">JOUW VOLGENDE BESTEMMING</span>';const close=document.createElement('button');close.className='icon-button route-close';close.innerHTML=uiIcon('close');close.setAttribute('aria-label','Routevoorbeeld sluiten');close.onclick=()=>{preview.hidden=true;document.body.classList.remove('route-preview');};head.append(close);preview.append(head);
-  const dest=document.createElement('h2');dest.textContent=e('to').value.split(',')[0]||'Jouw bestemming';preview.append(dest);
-  const subtitle=document.createElement('p');subtitle.className='route-address';subtitle.textContent=e('to').value;preview.append(subtitle);
-  const summary=document.createElement('div');summary.className='route-summary';const mins=Math.ceil(r.duration/60);const duration=document.createElement('strong');duration.textContent=mins>=60?Math.floor(mins/60)+' u '+mins%60+' min':mins+' min';const meta=document.createElement('span');const dist=document.createElement('span'),arrival=document.createElement('small');dist.textContent=(r.distance/1000).toLocaleString('nl-NL',{maximumFractionDigits:1})+' km';arrival.textContent='Aankomst '+new Date(Date.now()+r.duration*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});meta.append(dist,arrival);summary.append(duration,meta);preview.append(summary);
-  const choices=document.createElement('div');choices.className='route-choices';
-  availableRoutes.forEach((option,i)=>{const b=document.createElement('button');b.className='route-option'+(i===selectedRoute?' selected':'');b.setAttribute('aria-pressed',String(i===selectedRoute));const label=document.createElement('span');label.className='route-option-label';const name=document.createElement('strong');name.textContent=i===0?'Aanbevolen route':'Alternatief '+i;const via=document.createElement('small');via.textContent=(option.distance/1000).toLocaleString('nl-NL',{maximumFractionDigits:1})+' km';label.append(name,via);const time=document.createElement('span');time.className='route-option-time';time.textContent=Math.ceil(option.duration/60)+' min';const radio=document.createElement('span');radio.className='route-radio';if(i===selectedRoute)radio.innerHTML=uiIcon('check',14);b.append(radio,label,time);b.onclick=()=>{selectedRoute=i;activeRoute=option;routeSteps=option.legs.flatMap(l=>l.steps);stepIndex=0;lastSpoken=-1;if(line)line.remove();line=L.geoJSON(option.geometry,{style:{color:'#409fff',weight:7}}).addTo(map);drawChoices();};choices.append(b);});preview.append(choices);
-  const actions=document.createElement('div');actions.className='route-actions';const save=document.createElement('button');save.className='save-destination';save.innerHTML=uiIcon('star');save.setAttribute('aria-label','Bestemming bewaren');save.onclick=()=>{const p=chosen||{label:e('to').value,coords:r.geometry.coordinates.at(-1)};writeStore('favorites',[p,...(readStore('favorites')||[]).filter(x=>x.label!==p.label)].slice(0,50));save.innerHTML=uiIcon('check');save.setAttribute('aria-label','Bestemming bewaard');};const start=document.createElement('button');start.className='startnav';start.textContent='Start mijn rit';start.onclick=()=>{if(!gps){e('gps').click();navNotice('Geef toegang tot je locatie om te navigeren.');return;}preview.hidden=true;document.body.classList.remove('route-preview');if(watch===null)e('follow').click();navView(true);if(!three)e('toggle3d').click();};actions.append(save,start);preview.append(actions);const note=document.createElement('small');note.className='route-footnote';note.textContent='Testnavigatie · zonder live verkeersinformatie';preview.append(note);
-  sync3d();requestAnimationFrame(fitPlannedRoute);
+  const head=document.createElement('div');head.className='route-heading';
+  const copy=document.createElement('div');copy.className='route-destination';
+  const dest=document.createElement('h2');dest.textContent=e('to').value.split(',')[0]||'Jouw bestemming';
+  const address=document.createElement('p');address.className='route-address';address.textContent=e('to').value;address.title=e('to').value;
+  copy.append(dest,address);
+  const close=document.createElement('button');close.type='button';close.className='icon-button route-close';close.innerHTML=uiIcon('close');close.setAttribute('aria-label','Routevoorbeeld sluiten');close.onclick=()=>{preview.hidden=true;document.body.classList.remove('route-preview');};
+  head.append(copy,close);preview.append(head);
+  const choices=document.createElement('div');choices.className='route-choices';choices.setAttribute('role','group');choices.setAttribute('aria-label','Beschikbare routes');choices.dataset.count=String(availableRoutes.length);
+  for(const item of MulderRouteOverview.describe(availableRoutes)){
+    const button=document.createElement('button');button.type='button';button.className='route-option'+(item.index===selectedRoute?' selected':'');button.style.setProperty('--route-color',item.color);button.dataset.routeIndex=String(item.index);button.setAttribute('aria-pressed',String(item.index===selectedRoute));
+    const title=document.createElement('span');title.className='route-option-label';
+    const dot=document.createElement('span');dot.className='route-color-dot';dot.textContent=String(item.index+1);
+    const name=document.createElement('strong');name.textContent=item.delayMinutes?item.delayMinutes+' min file':item.fastest?'Snelste':item.title;if(item.delayMinutes)name.title='Deze filevertraging is al in de reistijd meegerekend.';title.append(dot,name);
+    const time=document.createElement('strong');time.className='route-option-time';time.textContent=item.time;
+    const meta=document.createElement('span');meta.className='route-option-meta';meta.textContent=item.distance+(item.extraMinutes?' · +'+item.extraMinutes+' min':'');
+    const via=document.createElement('span');via.className='route-option-via';via.textContent=item.roads;via.title=item.roads;
+    button.append(title,time,meta,via);
+    button.onclick=()=>selectPlannedRoute(item.index);choices.append(button);
+  }
+  preview.append(choices);
+  const actions=document.createElement('div');actions.className='route-actions';
+  const save=document.createElement('button');save.type='button';save.className='save-destination';save.innerHTML=uiIcon('star');save.setAttribute('aria-label','Bestemming bewaren');save.onclick=()=>{const p=chosen||{label:e('to').value,coords:r.geometry.coordinates.at(-1)};writeStore('favorites',[p,...(readStore('favorites')||[]).filter(x=>x.label!==p.label)].slice(0,50));save.innerHTML=uiIcon('check');save.setAttribute('aria-label','Bestemming bewaard');};
+  const start=document.createElement('button');start.type='button';start.className='startnav';
+  const label=document.createElement('strong');label.textContent='Start mijn rit';const eta=document.createElement('small');eta.textContent='Aankomst '+new Date(Date.now()+r.duration*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});start.append(label,eta);
+  start.onclick=()=>{if(!gps){e('gps').click();navNotice('Geef toegang tot je locatie om te navigeren.');return;}preview.hidden=true;document.body.classList.remove('route-preview');if(watch===null)e('follow').click();navView(true);if(!three)e('toggle3d').click();};
+  actions.append(save,start);preview.append(actions);
+  sync3d();window.MulderRouteMap?.refresh();requestAnimationFrame(fitPlannedRoute);
 };
 const distanceLabel=document.createElement('div');distanceLabel.id='hudDistance';e('hudtext').before(distanceLabel);
 syncHUD=function(){const raw=e('maneuver').textContent||'GPS volgen';const split=raw.indexOf(' · ');const distance=split>0?raw.slice(0,split):'';e('hudDistance').textContent=/^[0-9]/.test(distance)?distance:'';const instruction=e('hudDistance').textContent?raw.slice(split+3):raw;e('hudtext').textContent=instruction.replace(/^[←→↑↖↗] /,'');e('hudremaining').textContent=e('remaining').textContent;e('hudspeed').textContent=e('speed').textContent;const lower=instruction.toLowerCase();e('hudturn').textContent=lower.includes('links')?'↰':lower.includes('rechts')?'↱':lower.includes('rotonde')?'⟳':lower.includes('bestemming')?'⚑':'↑';};

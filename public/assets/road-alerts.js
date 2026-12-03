@@ -28,10 +28,12 @@
   function markerElement(item){const element=document.createElement('button');element.type='button';element.className='road-event-marker '+item.type+(item.source==='NDW'?' official':' community');element.style.setProperty('--event-color',colors[item.type]||colors.hazard);element.textContent=symbols[item.type]||'!';element.setAttribute('aria-label',(labels[item.type]||'Melding')+' · '+(item.source==='NDW'?'NDW':'gebruiker'));return element;}
   function paint(){
     const box=bounds(),zoom=three&&glmap?glmap.getZoom():map.getZoom(),showCommunity=readStore('showCommunityReports')!==false,showTraffic=readStore('showNDWTraffic')!==false,showWorks=readStore('showRoadworks')===true;
+    const choosing=!preview.hidden&&!document.body.classList.contains('navview'),routeQueues=new Set(availableRoutes.flatMap(route=>(route.traffic?.incidents||[]).map(item=>item.id)));
     const entries=[...(showCommunity?community.filter(r=>r.expires>Date.now()):[]),...(showTraffic?official.filter(r=>r.type==='closure'?zoom>=12:!['roadworks','hazard'].includes(r.type)||showWorks&&zoom>=10):[])];
     group.clearLayers();glMarkers.forEach(marker=>marker.remove());glMarkers=[];
     const lineFeatures=[];let points=0;
     for(const item of entries){
+      if(choosing&&item.source==='NDW'&&item.type==='traffic'&&!routeQueues.has(item.id))continue;
       const shape=item.geometry||{type:'Point',coordinates:item.coords},coords=item.coords;
       if(shape.type==='LineString'){
         const color=colors[item.type]||colors.hazard;L.polyline(shape.coordinates.map(p=>[p[1],p[0]]),{color,weight:item.type==='traffic'?11:6,opacity:trafficState.stale ? .4 : .72,pane:'road-events'}).bindPopup(()=>popup(item)).addTo(group);
@@ -89,6 +91,7 @@
   };
   const oldDraw=drawChoices;drawChoices=function(){oldDraw();const route=availableRoutes[selectedRoute];if(!route)return;const info=document.createElement('p');info.className='route-traffic-summary';info.textContent=route.traffic?.available?(route.traffic.delaySeconds?'NDW · circa '+Math.round(route.traffic.delaySeconds/60)+' min gemelde vertraging meegerekend.':'NDW · geen filevertraging gemeld op deze route.'):'Actuele filevertraging tijdelijk niet beschikbaar.';const footer=preview.querySelector('.route-actions');if(footer)footer.before(info);const note=preview.querySelector('.route-footnote');if(note)note.textContent='NDW-verkeersmeldingen · aankomsttijd blijft een schatting';};
   const oldSync=sync3d;sync3d=function(...args){const result=oldSync(...args);schedulePaint();return result;};
+  new MutationObserver(schedulePaint).observe(preview,{attributes:true,attributeFilter:['hidden']});
   map.on('moveend',()=>{schedulePaint();refresh();});document.addEventListener('muldernav:location',event=>{lastFix=Date.now();accuracy=event.detail?.accuracy??accuracy;refresh();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});setInterval(()=>refresh(),15000);
   refresh(true);

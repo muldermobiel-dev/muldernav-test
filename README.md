@@ -1,4 +1,8 @@
-# MulderNav 0.75 · Responsive UI polish
+# MulderNav 0.76 · Route comparison on the map
+
+The 0.76 web update keeps complete routes visible while choosing. Route details use a compact bottom sheet in portrait and a sidebar in landscape/desktop. All provider alternatives are drawn together in consistent colors, with selectable time labels, start/destination markers, major road references, time differences and reported congestion already included in each total. Tapping a route line, its map label or its card selects the same route; a selected card outside the horizontal viewport scrolls into view. Map bounds include every alternative and use the actual measured sheet/header. Comparison uses a north-up, flat view in MapLibre as well as Leaflet; starting navigation restores the regular guidance route. The overview button refits after manual map movement.
+
+Search has a fixed input above its results, including with reduced viewport height. Returning results no longer clear search mode. Routing has one loading surface with cancellation; a generation guard also invalidates calculations still resolving addresses, waiting or downloading. Official queue markers outside the candidate routes are omitted during comparison, while relevant queues, other incidents and community reports remain. Startup visuals and sound are unchanged.
 
 The 0.75 web update groups map actions so the road-report button cannot cover location controls or the journey panel. Phone controls sit above the active panel. Short portrait and landscape layouts reserve separate space for the masthead, GPS/traffic labels, content and bottom navigation. Route details scroll independently while start and close actions remain visible, including at 320 × 640 and 844 × 390.
 
@@ -39,15 +43,18 @@ Run `npm ci`, then `npm start`. Local development: `npm run dev -- --port 4173`.
 - `public/assets/signature.js` and `signature.css`: responsive shell and presentation.
 - `public/assets/legacy.css`: retained styles for existing modules.
 - `public/assets/ui-polish.js` and `ui-polish.css`: layout measurement, contained dialogs and responsive UI refinements.
+- `public/assets/route-overview.js`, `route-choice.js` and `route-choice.css`: comparison metadata, engine-neutral framing, map alternatives and the compact selection/search surfaces.
 - `android/`: Android wrapper with Dutch native speech and persistent cookies.
 
 `DATABASE_URL` enables account and business data persistence. `VALHALLA_URL` enables routing with vehicle dimensions and avoid preferences. `OVERPASS_URL` optionally selects an additional nearby POI provider. The default POI providers are public services, with no availability guarantee; larger production use requires a dedicated provider. NDW traffic comes from https://opendata.ndw.nu/actueel_beeld.xml.gz (DATEX II, situation messages). The existing test service is https://muldernav-test.onrender.com.
 
 ## Verification and limitations
 
-The 52 regression checks cover account boundaries, work-order transitions/proofs, receipt ownership/amounts/idempotency and rollback, vehicle profile synchronization, role changes, trip deletion tombstones, provider failover/cache, assets/script syntax, NDW validity/parsing, directional queue matching, vehicle costing, rejection of routes violating avoid preferences, remaining-route projection, stale or mixed-publication traffic, alternative thresholds, cache delay updates and late response cancellation.
+The 57 regression checks cover account boundaries, work-order transitions/proofs, receipt ownership/amounts/idempotency and rollback, vehicle profile synchronization, role changes, trip deletion tombstones, provider failover/cache, assets/script syntax, NDW validity/parsing, directional queue matching, vehicle costing, rejection of routes violating avoid preferences, remaining-route projection, stale or mixed-publication traffic, alternative thresholds, cache delay updates and late response cancellation.
 
 Browser QA uses an isolated in-memory team and simulated GPS at a public Utrecht test point. It verified Dutch decimal and prior-month expense saves, retained input on a simulated server failure, receipt photo selection/compression/save/readback, responsive route start/close controls at 390 × 844 and 880 × 1024, community reports appearing in a second client, actual nearby parking/fuel results and real multi-stop routes. The 0.74 traffic browser test uses controlled routes, GPS and congestion: the 20-minute route switches to a 7-minute alternative while preserving navigation; with automatic changes disabled the original route remains with a 10-minute reported delay. No test accounts, fake GPS or QA data are shipped.
+
+The 0.76 route UI checks used 390 × 844, 320 × 640, 844 × 390, desktop 1363 × 936, a real provider route at 880 × 900 and search at 390 × 500. Controlled alternatives verified full-geometry framing, distinct labels, selection from a line/label/card, third-card scrolling, a single loader, cancellation, provider-error recovery and comparison cleanup on navigation start. The public Utrecht–Amsterdam provider route also displayed its real road references and NDW delay. The browser has no WebGL: the MapLibre adapter uses the existing pinned 4.7.1 API, but native 3D rendering and a physical Android keyboard still require device verification.
 
 The 0.75 UI audit checked the module screens at phone widths 320 and 390, portrait tablet width 880, desktop 1363 × 936 and landscape 844 × 390, plus the account dialog at reduced height 390 × 500. DOM geometry checks and visual inspection covered map-panel overlap, horizontal overflow, reachable route start/close actions, scrolled expense and vehicle forms, work-order details, settings notices, account registration and Voice Studio. These are browser layout checks using simulated GPS, not physical-device or driving validation.
 
