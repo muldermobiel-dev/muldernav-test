@@ -4,7 +4,10 @@ android {
     compileSdk 36
     defaultConfig { applicationId 'nl.muldernav.test'; minSdk 26; targetSdk 36; versionCode 10; versionName '0.78' }
     buildFeatures { buildConfig true }
-    testOptions { unitTests.includeAndroidResources = true }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all { testLogging { events 'failed'; exceptionFormat 'full' } }
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 

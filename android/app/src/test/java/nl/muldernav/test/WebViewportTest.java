@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.graphics.Insets;
 import android.view.View;
 import android.view.WindowInsets;
-import android.webkit.WebView;
 import android.widget.FrameLayout;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -23,22 +22,23 @@ public class WebViewportTest {
     }
     private void layout(FrameLayout root,int width,int height){root.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));root.layout(0,0,width,height);}
     @Test public void mapViewportReservesStatusBarNavigationBarAndLandscapeCutout(){
-        Activity activity=Robolectric.buildActivity(Activity.class).setup().get();WebView web=new WebView(activity);FrameLayout root=WebViewport.attach(activity,web);
+        // Use a normal View for container layout: Robolectric's WebView provider does not measure rendered web content.
+        Activity activity=Robolectric.buildActivity(Activity.class).setup().get();View web=new View(activity);FrameLayout root=WebViewport.attach(activity,web);
         try{
             root.dispatchApplyWindowInsets(insets(Insets.of(0,80,0,100),Insets.NONE,0));layout(root,1080,2400);
             assertEquals(80,web.getTop());assertEquals(2300,web.getBottom());assertEquals(2220,web.getHeight());
             root.dispatchApplyWindowInsets(insets(Insets.of(0,0,100,0),Insets.of(60,0,0,0),0));layout(root,2400,1080);
             assertEquals(60,web.getLeft());assertEquals(2300,web.getRight());assertEquals(1080,web.getHeight());
-        }finally{web.destroy();activity.finish();}
+        }finally{activity.finish();}
     }
     @Test public void keyboardUsesOneBottomInsetAndRestoresTheWholeMapWhenClosed(){
-        Activity activity=Robolectric.buildActivity(Activity.class).setup().get();WebView web=new WebView(activity);FrameLayout root=WebViewport.attach(activity,web);
+        Activity activity=Robolectric.buildActivity(Activity.class).setup().get();View web=new View(activity);FrameLayout root=WebViewport.attach(activity,web);
         try{
             Insets bars=Insets.of(0,80,0,100);
             root.dispatchApplyWindowInsets(insets(bars,Insets.NONE,900));layout(root,1080,2400);
             assertEquals(900,root.getPaddingBottom());assertEquals(1420,web.getHeight());
             root.dispatchApplyWindowInsets(insets(bars,Insets.NONE,0));layout(root,1080,2400);
             assertEquals(100,root.getPaddingBottom());assertEquals(2220,web.getHeight());
-        }finally{web.destroy();activity.finish();}
+        }finally{activity.finish();}
     }
 }

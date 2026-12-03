@@ -4,15 +4,15 @@ import android.app.Activity;
 import android.graphics.Insets;
 import android.os.Build;
 import android.view.ViewGroup;
+import android.view.View;
 import android.view.WindowInsets;
-import android.webkit.WebView;
 import android.widget.FrameLayout;
 
 /** Give the WebView its real usable viewport on Android's mandatory edge-to-edge windows. */
 final class WebViewport {
-    static FrameLayout attach(Activity activity,WebView web){
+    static FrameLayout attach(Activity activity,View content){
         FrameLayout root=new FrameLayout(activity);root.setBackgroundColor(0xff050d1c);
-        root.addView(web,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(content,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
         activity.setContentView(root);
         if(Build.VERSION.SDK_INT>=30){
             activity.getWindow().setDecorFitsSystemWindows(false);
