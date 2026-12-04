@@ -17,6 +17,8 @@ jobs:
           node --check server.js
           node --check public/assets/navigation.js
           node --check public/assets/signature.js
+          node --check public/assets/routing-policy.js
+          node --check public/assets/routing-ui.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
