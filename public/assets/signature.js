@@ -49,7 +49,7 @@ shell.innerHTML=`
   </aside>
   <header id="masthead">
     <div class="wordmark"><img src="/assets/brand.svg" alt=""><span>Mulder<span>Nav</span><small>JOUW WERELD. ONDERWEG.</small></span></div>
-    <div class="masthead-right"><span class="edition">SIGNATURE <span>0.77</span></span><button id="identityShortcut" aria-label="Mijn account">${uiIcon('user')}</button></div>
+    <div class="masthead-right"><span class="edition">SIGNATURE <span>0.79</span></span><button id="identityShortcut" aria-label="Mijn account">${uiIcon('user')}</button></div>
   </header>
   <main id="journeyhub" aria-label="Plan jouw rit">
     <div class="journey-heading"><div class="eyebrow" id="journeyGreeting">GOED DAT JE ER BENT</div><h1>De wereld ligt <br>voor je<span>.</span></h1><p>Waar brengt vandaag je naartoe?</p></div>
@@ -154,6 +154,7 @@ drawChoices=function(){
   copy.append(dest,address);
   const close=document.createElement('button');close.type='button';close.className='icon-button route-close';close.innerHTML=uiIcon('close');close.setAttribute('aria-label','Routevoorbeeld sluiten');close.onclick=()=>{preview.hidden=true;document.body.classList.remove('route-preview');};
   head.append(copy,close);preview.append(head);
+  const vehicle=document.createElement('p');vehicle.className='route-profile-summary';vehicle.textContent=window.MulderMobility?.routeProfileText?.()||'';preview.append(vehicle);
   const choices=document.createElement('div');choices.className='route-choices';choices.setAttribute('role','group');choices.setAttribute('aria-label','Beschikbare routes');choices.dataset.count=String(availableRoutes.length);
   for(const item of MulderRouteOverview.describe(availableRoutes)){
     const button=document.createElement('button');button.type='button';button.className='route-option'+(item.index===selectedRoute?' selected':'');button.style.setProperty('--route-color',item.color);button.dataset.routeIndex=String(item.index);button.setAttribute('aria-pressed',String(item.index===selectedRoute));
@@ -167,6 +168,7 @@ drawChoices=function(){
     button.onclick=()=>selectPlannedRoute(item.index);choices.append(button);
   }
   preview.append(choices);
+  if(r.routePolicy?.restrictions?.length){const note=document.createElement('p');note.className='route-restriction-summary';note.textContent=r.routePolicy.restrictions.map(rule=>rule.name+' uitgesloten').join(' · ');preview.append(note);}
   const actions=document.createElement('div');actions.className='route-actions';
   const save=document.createElement('button');save.type='button';save.className='save-destination';save.innerHTML=uiIcon('star');save.setAttribute('aria-label','Bestemming bewaren');save.onclick=()=>{const p=chosen||{label:e('to').value,coords:r.geometry.coordinates.at(-1)};writeStore('favorites',[p,...(readStore('favorites')||[]).filter(x=>x.label!==p.label)].slice(0,50));save.innerHTML=uiIcon('check');save.setAttribute('aria-label','Bestemming bewaard');};
   const start=document.createElement('button');start.type='button';start.className='startnav';
@@ -210,7 +212,7 @@ function watchVectorMap(){if(glmap){glmap.on('load',restyleSignatureMap);glmap.o
 watchVectorMap();paintShellControls();
 showProfile=function(){
   mb.replaceChildren();const intro=document.createElement('p');intro.className='profile-intro';intro.textContent='Op pad, op jouw manier. Kies hoe je reist.';mb.append(intro);
-  const p=readStore('professional')||{};let selected=p.type||'car';const cards=document.createElement('div');cards.className='profile-options';
+  const p=navigationProfile();let selected=p.type||'car';const cards=document.createElement('div');cards.className='profile-options';
   const fields=document.createElement('div');fields.className='vehicle-fields';
   const needsDimensions=t=>['truck','bus','van','camper','trailer'].includes(t);
   const setSelection=t=>{selected=t;cards.querySelectorAll('button').forEach(b=>{b.classList.toggle('selected',b.dataset.type===t);b.setAttribute('aria-pressed',String(b.dataset.type===t));});fields.hidden=!needsDimensions(t);};

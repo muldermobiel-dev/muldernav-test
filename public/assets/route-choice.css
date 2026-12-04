@@ -9,6 +9,8 @@ body #routeMapBar button{display:flex;align-items:center;gap:8px;min-height:44px
 body #routepreview.route-choice-panel{top:94px!important;bottom:auto!important;left:110px!important;right:auto!important;width:370px!important;height:auto!important;max-width:none!important;max-height:calc(var(--ui-vh) - 122px)!important;padding:16px!important;border-radius:22px!important;gap:0;box-shadow:0 12px 40px #0005!important}
 #routepreview.route-choice-panel .route-heading{gap:12px;align-items:center;margin-bottom:12px}
 #routepreview .route-destination{flex:1;min-width:0}
+#routepreview .route-profile-summary,#routepreview .route-restriction-summary{font-size:11px;line-height:1.45;color:#accbe0;margin:0 0 8px;overflow-wrap:anywhere}
+#routepreview .route-restriction-summary{margin:8px 0 0;color:#e3c88b}
 #routepreview.route-choice-panel h2{font-size:21px!important;letter-spacing:-.4px!important;line-height:1.25;margin:0 0 4px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #routepreview.route-choice-panel .route-address{font-size:12px!important;line-height:1.4;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0!important;max-height:none}
 body #routepreview.route-choice-panel .route-heading .route-close{width:44px!important;height:44px!important;border-radius:12px!important;background:#9bd3ff0b!important;border:1px solid #b4d7f12b!important}

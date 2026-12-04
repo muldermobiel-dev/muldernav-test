@@ -41,7 +41,7 @@
     const now=Date.now(),accuracy=lastPosition.coords.accuracy;if(!Number.isFinite(accuracy)||accuracy>50||now-lastFixAt>20000){status('Wacht op nauwkeurig GPS-signaal',true);return;}
     const remaining=progress();if(!remaining||remaining.offRoute)return;
     if(now-lastCheck<nextCheck)return;lastCheck=now;busy=true;nextCheck=60000;
-    const savedSession=session,previous=activeRoute,origin=[lastPosition.coords.longitude,lastPosition.coords.latitude],pointsKey=viaKey(),startedAt=now,profile=readStore('professional')||{type:'car'},type=selectedNavType();
+    const savedSession=session,previous=activeRoute,origin=[lastPosition.coords.longitude,lastPosition.coords.latitude],pointsKey=viaKey(),startedAt=now,profile=navigationProfile(),type=selectedNavType();
     if(['foot','bike','tractor','boat','inland'].includes(type)){busy=false;badge.hidden=true;return;}
     const plan=M.carPlan(),auto=readStore('autoTrafficRouting')!==false&&now-lastSwitch>180000;
     controller=new AbortController();status('Verkeer op je route controleren…');
@@ -50,6 +50,7 @@
       if(!response.ok)throw Error('Verkeerscontrole tijdelijk niet bereikbaar.');const data=await response.json();
       if(document.hidden||savedSession!==session||activeRoute!==previous||!document.body.classList.contains('navview'))return;
       if(pointsKey!==viaKey()){nextCheck=15000;return;}
+      if(data.blocked){navView(false);navNotice(data.error);M.cancelMapRoute?.();return;}
       if(Date.now()-lastFixAt>20000||P.meters(origin,[lastPosition.coords.longitude,lastPosition.coords.latitude])>150){nextCheck=15000;status('Verkeer wordt verderop opnieuw gecontroleerd',true);return;}
       currentTraffic=data.current;reviewedPosition=origin;
       if(!data.current?.available){status('Filevertraging tijdelijk niet actueel',true);return;}

@@ -43,6 +43,12 @@ public final class CarState {
     public void start(){
         if(route==null){message="Bereken eerst een route";changed();return;}
         if(!hasLocationPermission()){message="Geef MulderNav op je telefoon locatietoegang";changed();return;}
+        if(!RoutePolicy.accepts(route.raw,snapshot,System.currentTimeMillis())){
+            JSONObject destination=route.destination;route=null;
+            if(location!=null)calculate(destination,true);
+            else{message="Bereken de route opnieuw met je huidige voertuig op je telefoon";changed();}
+            return;
+        }
         progress=0;stepIndex=1;offRoute=0;simulation=false;navigating=true;muted=!snapshot.optBoolean("voice",true);message="GPS zoeken…";
         try{app.startForegroundService(new Intent(app,NavigationService.class));}catch(Exception e){navigating=false;message="Open eerst MulderNav op je telefoon";}
         changed();
@@ -87,8 +93,9 @@ public final class CarState {
         Step(String cue,String type,String modifier,double along){this.cue=cue;this.type=type;this.modifier=modifier;this.along=along;}
     }
     public static final class Route {
-        public final double[][] points;public final double[] cumulative;public final List<Step> steps=new ArrayList<>();public final double total,duration;public final String label;public final JSONObject destination;
+        public final double[][] points;public final double[] cumulative;public final List<Step> steps=new ArrayList<>();public final double total,duration;public final String label;public final JSONObject destination,raw;
         public Route(JSONObject raw,JSONObject dest)throws Exception{
+            this.raw=raw;
             JSONArray coordinates=raw.getJSONObject("geometry").getJSONArray("coordinates");if(coordinates.length()<2||coordinates.length()>50000)throw new Exception("Route te groot");points=new double[coordinates.length()][2];
             for(int i=0;i<points.length;i++){JSONArray c=coordinates.getJSONArray(i);double x=c.getDouble(0),y=c.getDouble(1);if(!Double.isFinite(x)||!Double.isFinite(y)||Math.abs(x)>180||Math.abs(y)>90)throw new Exception("Ongeldige route");points[i]=new double[]{x,y};}
             cumulative=RouteProgress.cumulative(points);total=cumulative[cumulative.length-1];duration=raw.optDouble("duration",0);if(!Double.isFinite(duration)||duration<0)throw new Exception("Ongeldige reistijd");

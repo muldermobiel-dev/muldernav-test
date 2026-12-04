@@ -22,7 +22,7 @@
     const favorite=[];
     for(const [key,name] of [['home','Thuis'],['work','Werk']]){const p=readStore(key);if(p?.coords)favorite.push({...p,name});}
     for(const p of readStore('favorites')||[])if(p?.coords)favorite.push(p);
-    const snapshot={kind:'sync',schema:1,account:identity?.id||'guest',favorites:favorite.slice(0,25),type:selectedNavType(),profile:readStore('professional')||{},voice,route:activeRoute||null,destination:{label:e('to').value||chosen?.label||'Bestemming',coords:activeRoute?.geometry?.coordinates?.at(-1)||null},...M.carPlan?.()};
+    const snapshot={kind:'sync',schema:1,account:identity?.id||'guest',favorites:favorite.slice(0,25),type:selectedNavType(),profile:navigationProfile(),voice,route:activeRoute||null,destination:{label:e('to').value||chosen?.label||'Bestemming',coords:activeRoute?.geometry?.coordinates?.at(-1)||null},...M.carPlan?.()};
     const value=JSON.stringify(snapshot);if(!force&&value===previous)return;
     if(value.length>2000000)return;previous=value;
     native().postMessage(window.webkit?.messageHandlers?.MulderNavCar?snapshot:value);
@@ -41,7 +41,7 @@
     const source=M.node('a','mw-fine','Uitleg van Android Developers',android);source.href='https://developer.android.com/training/cars/testing#test-in-real-vehicles';source.target='_blank';source.rel='noopener';
     M.card(grid,'Apple CarPlay','Voor CarPlay zijn een goedgekeurde Apple-koppeling en een ondertekende iPhone-app nodig. Dit is nog niet beschikbaar om in de auto te testen.');
     const steps=M.card(M.content,'Zo bereid je je rit voor','Installeer de Android Auto-testversie vanuit Google Play. Open MulderNav één keer op je telefoon, geef locatietoegang en kies je voertuigprofiel. Verbind daarna Android Auto en kies MulderNav in het appoverzicht op je autoscherm. Je kunt daar een bestemming zoeken of je voorbereide route starten.');
-    M.button('Voertuigprofiel instellen',()=>{M.close();e('menuprofile')?.click();},steps);
+    M.button('Voertuigprofiel instellen',()=>M.open('vehicles'),steps);
     M.node('p','mw-fine','De autoschermkoppeling is nog in test. Werking in een echte auto is nog niet bevestigd.',steps);
   };
 })();
