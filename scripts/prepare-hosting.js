@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('node:fs');const path=require('node:path');
+const target=process.argv[2];if(!target||!path.isAbsolute(target))throw Error('Pass an absolute, empty destination directory.');
+if(fs.existsSync(target)&&fs.readdirSync(target).length)throw Error('Destination must be empty.');
+fs.mkdirSync(target,{recursive:true});
+const root=path.join(__dirname,'..');
+fs.cpSync(path.join(root,'hosting'),target,{recursive:true,filter:file=>!['config.php','cache'].includes(path.basename(file))});
+fs.cpSync(path.join(root,'public'),path.join(target,'public_html'),{recursive:true});
+let html=fs.readFileSync(path.join(target,'public_html/index.html'),'utf8');
+html=html.replace('<script src="https://unpkg.com/leaflet', '<script src="/assets/hosting-runtime.js?v=0.80"></script>\n<script src="https://unpkg.com/leaflet');
+fs.writeFileSync(path.join(target,'public_html/index.html'),html);
+console.log('Prepared independent PHP/MySQL website.');

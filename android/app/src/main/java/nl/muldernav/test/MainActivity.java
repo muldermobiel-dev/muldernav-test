@@ -26,7 +26,7 @@ import nl.muldernav.test.car.CarState;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    private static final String ORIGIN="https://muldernav-test.onrender.com";
+    private static final java.util.Set<String> BRIDGE_ORIGINS=new java.util.HashSet<>(Arrays.asList(AppServer.ORIGIN,AppServer.PREVIOUS_ORIGIN));
     private static final int REQUEST_LOCATION=8,REQUEST_WEB_LOCATION=7,REQUEST_MEDIA=9,REQUEST_FILE=170;
     private TextToSpeech tts;
     private boolean ttsReady,destroyed;
@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private boolean projected;
     private android.window.OnBackInvokedCallback backCallback;
 
-    private boolean trusted(Uri uri){return uri!=null&&"https".equals(uri.getScheme())&&"muldernav-test.onrender.com".equalsIgnoreCase(uri.getHost())&&(uri.getPort()==-1||uri.getPort()==443)&&uri.getUserInfo()==null;}
+    private boolean trusted(Uri uri){return AppServer.trusted(uri);}
     private boolean allowed(String permission){return checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;}
     private boolean hasLocation(){return allowed(Manifest.permission.ACCESS_FINE_LOCATION)||allowed(Manifest.permission.ACCESS_COARSE_LOCATION);}
     @Override public void onCreate(Bundle saved){
@@ -60,12 +60,12 @@ public class MainActivity extends Activity {
         carConnection=new CarConnection(this);connectionObserver=type->{projected=type!=null&&type==CarConnection.CONNECTION_TYPE_PROJECTION;carObserver.run();};carConnection.getType().observeForever(connectionObserver);
         tts=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS){ttsReady=tts.setLanguage(Locale.forLanguageTag("nl-NL"))>=0;tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());}});
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
-            WebViewCompat.addWebMessageListener(web,"MulderNavSpeech",Collections.singleton(ORIGIN),(view,message,source,isMain,reply)->{
-                if(!isMain)return;String value=message.getData();runOnUiThread(()->{if("STOP".equals(value)){tts.stop();reply.postMessage("stopped");return;}if(car.navigating)return;if(!ttsReady){reply.postMessage("unavailable");return;}if(value!=null&&value.length()<=500){int result=tts.speak(value,TextToSpeech.QUEUE_FLUSH,null,"nav-"+System.nanoTime());reply.postMessage(result==TextToSpeech.SUCCESS?"queued":"error");}});
+            WebViewCompat.addWebMessageListener(web,"MulderNavSpeech",BRIDGE_ORIGINS,(view,message,source,isMain,reply)->{
+                if(!isMain||!trusted(source))return;String value=message.getData();runOnUiThread(()->{if("STOP".equals(value)){tts.stop();reply.postMessage("stopped");return;}if(car.navigating)return;if(!ttsReady){reply.postMessage("unavailable");return;}if(value!=null&&value.length()<=500){int result=tts.speak(value,TextToSpeech.QUEUE_FLUSH,null,"nav-"+System.nanoTime());reply.postMessage(result==TextToSpeech.SUCCESS?"queued":"error");}});
             });
-            WebViewCompat.addWebMessageListener(web,"MulderNavCar",Collections.singleton(ORIGIN),(view,message,source,isMain,reply)->{if(isMain)runOnUiThread(()->{car.sync(message.getData());reply.postMessage(carStatus());});});
-            WebViewCompat.addWebMessageListener(web,"MulderNavIntro",Collections.singleton(ORIGIN),(view,message,source,isMain,reply)->{if(isMain)runOnUiThread(()->{String value=message.getData();if("play".equals(value))reply.postMessage(intro.play());else if("stop".equals(value))intro.stop();});});
-            WebViewCompat.addWebMessageListener(web,"MulderNavDevice",Collections.singleton(ORIGIN),(view,message,source,isMain,reply)->{if(isMain)runOnUiThread(()->handleDevice(message.getData(),reply));});
+            WebViewCompat.addWebMessageListener(web,"MulderNavCar",BRIDGE_ORIGINS,(view,message,source,isMain,reply)->{if(isMain&&trusted(source))runOnUiThread(()->{car.sync(message.getData());reply.postMessage(carStatus());});});
+            WebViewCompat.addWebMessageListener(web,"MulderNavIntro",BRIDGE_ORIGINS,(view,message,source,isMain,reply)->{if(isMain&&trusted(source))runOnUiThread(()->{String value=message.getData();if("play".equals(value))reply.postMessage(intro.play());else if("stop".equals(value))intro.stop();});});
+            WebViewCompat.addWebMessageListener(web,"MulderNavDevice",BRIDGE_ORIGINS,(view,message,source,isMain,reply)->{if(isMain&&trusted(source))runOnUiThread(()->handleDevice(message.getData(),reply));});
         }
         WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setUserAgentString(settings.getUserAgentString()+" MulderNavAndroid/4");settings.setDomStorageEnabled(true);settings.setGeolocationEnabled(true);
@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
                 locationPending=callback;locationOrigin=origin;requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},REQUEST_WEB_LOCATION);
             }
         });
-        if(hasLocation())web.loadUrl(ORIGIN+"/");else requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},REQUEST_LOCATION);
+        AppServer.resolve(this,()->runOnUiThread(()->{if(destroyed)return;if(hasLocation())web.loadUrl(AppServer.origin()+"/");else requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},REQUEST_LOCATION);}));
     }
     private void requestMedia(PermissionRequest request){
         if(!trusted(request.getOrigin())){request.deny();return;}
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
     private String carStatus(){
         try{
             String installer=android.os.Build.VERSION.SDK_INT>=30?getPackageManager().getInstallSourceInfo(getPackageName()).getInstallingPackageName():getPackageManager().getInstallerPackageName(getPackageName());
-            return new JSONObject().put("platform","Android Auto").put("connected",car.connected).put("projected",projected).put("navigating",car.navigating).put("installSource",installer==null?"":installer).put("playInstalled","com.android.vending".equals(installer)).put("version",BuildConfig.VERSION_NAME).toString();
+            return new JSONObject().put("platform","Android Auto").put("connected",car.connected).put("projected",projected).put("navigating",car.navigating).put("installSource",installer==null?"":installer).put("playInstalled","com.android.vending".equals(installer)).put("version",BuildConfig.VERSION_NAME).put("serverOrigin",AppServer.origin()).put("ownHosting",AppServer.ORIGIN.equals(AppServer.origin())).toString();
         }catch(Exception ex){return "{}";}
     }
     private void reply(JavaScriptReplyProxy proxy,String id,JSONObject value,String error){
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
         if(code==REQUEST_MEDIA&&mediaPending!=null){grantMedia(mediaPending);mediaPending=null;return;}
-        if(code==REQUEST_LOCATION){web.loadUrl(ORIGIN+"/");return;}
+        if(code==REQUEST_LOCATION){web.loadUrl(AppServer.origin()+"/");return;}
         if(code==REQUEST_WEB_LOCATION&&locationPending!=null){locationPending.invoke(locationOrigin,hasLocation(),false);locationPending=null;}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){

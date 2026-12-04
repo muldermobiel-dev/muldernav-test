@@ -49,7 +49,7 @@ test('static routing rejects absent assets and arbitrary filesystem paths', asyn
 
 test('API routes and authentication survive the UI extraction', async () => {
   const health = await (await fetch(base + '/api/health')).json();
-  assert.equal(health.version, '0.79');
+  assert.equal(health.version, '0.80');
   assert.equal(await (await fetch(base + '/api/me')).json(), null);
   assert.equal((await fetch(base + '/api/jobs')).status, 401);
   const route = await fetch(base + '/api/basic-route', {
@@ -62,7 +62,7 @@ test('API routes and authentication survive the UI extraction', async () => {
 });
 
 test('all browser scripts are valid standalone JavaScript', () => {
-  for (const file of ['splash.js', 'routing-policy.js', 'routing-ui.js', 'navigation-motion.js', 'navigation.js', 'signature.js', 'mobility.js', 'mobility-personal.js', 'mobility-business.js', 'journey-core.js', 'journey-planner.js', 'expenses.js', 'workday.js', 'vehicles.js', 'map-panels.js', 'nearby.js', 'road-alerts.js', 'route-progress.js', 'live-routing.js', 'ui-polish.js', 'route-overview.js', 'route-choice.js', 'vision-tools.js', 'car-bridge.js', 'device-bridge.js']) {
+  for (const file of ['splash.js', 'routing-policy.js', 'routing-ui.js', 'navigation-motion.js', 'navigation.js', 'signature.js', 'mobility.js', 'mobility-personal.js', 'mobility-business.js', 'journey-core.js', 'journey-planner.js', 'expenses.js', 'workday.js', 'vehicles.js', 'map-panels.js', 'nearby.js', 'road-alerts.js', 'route-progress.js', 'live-routing.js', 'ui-polish.js', 'route-overview.js', 'route-choice.js', 'vision-tools.js', 'car-bridge.js', 'device-bridge.js', 'hosting-migration.js']) {
     assert.doesNotThrow(() => new Script(readFileSync(join(__dirname, '..', 'public', 'assets', file), 'utf8'), { filename: file }));
   }
 });

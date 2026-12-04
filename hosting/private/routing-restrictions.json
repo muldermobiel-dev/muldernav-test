@@ -1,0 +1,42 @@
+{
+  "revision": "2026-12-04.1",
+  "restrictions": [
+    {
+      "id": "rws-a27-merwedebrug-hgv-coach",
+      "name": "Merwedebrug (A27)",
+      "types": [
+        "truck",
+        "bus"
+      ],
+      "start": "2026-07-18T15:30:00Z",
+      "end": null,
+      "reviewedAt": "2026-12-04",
+      "source": "Rijkswaterstaat",
+      "sourceUrl": "https://www.rijkswaterstaat.nl/wegen/wegenoverzicht/a27/merwedebrug",
+      "sourceGeometryUrl": "https://services-eu1.arcgis.com/4D1GBrbE6xp1T4YG/arcgis/rest/services/Merwedebrug_(weergave)/FeatureServer/0",
+      "polygon": [
+        [
+          4.941107945966027,
+          51.82620515262686
+        ],
+        [
+          4.943581652579392,
+          51.82620515262686
+        ],
+        [
+          4.943581652579392,
+          51.82773399834834
+        ],
+        [
+          4.941107945966027,
+          51.82773399834834
+        ],
+        [
+          4.941107945966027,
+          51.82620515262686
+        ]
+      ],
+      "explanation": "Verboden voor vrachtauto’s en touringcars. De uitzondering voor lijnbussen wordt niet verondersteld."
+    }
+  ]
+}

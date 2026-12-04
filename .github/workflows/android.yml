@@ -31,7 +31,13 @@ jobs:
           path: ~/.android/debug.keystore
           key: muldernav-debug-signing-v1
       - name: Build Android application
-        run: gradle -p android testDebugUnitTest testReleaseUnitTest assembleDebug bundleRelease --no-daemon --max-workers=2
+        run: gradle -p android testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease bundleRelease --no-daemon --max-workers=2
+      - name: Save official APK signing tools for private local signing
+        run: |
+          signing_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          mkdir -p android/app/build/outputs/signing-tools
+          cp "$signing_tools/lib/apksigner.jar" android/app/build/outputs/signing-tools/apksigner.jar
+          cp "$signing_tools/zipalign" android/app/build/outputs/signing-tools/zipalign
       - name: Verify Play release manifest
         run: |
           python3 - <<'PY'
@@ -54,7 +60,9 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: MulderNav-0.79-Android
+          name: MulderNav-0.80-Android
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
             android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/signing-tools/*

@@ -1,0 +1,37 @@
+<?php
+declare(strict_types=1);
+use MulderNav\{ApiError,Cache,Passwords,StateStore};
+require dirname(__DIR__).'/private/bootstrap.php';
+header('Content-Type: text/html; charset=utf-8');header('Cache-Control: no-store');header('X-Content-Type-Options: nosniff');header('Content-Security-Policy: default-src \'none\'; style-src \'unsafe-inline\'; form-action \'self\'; base-uri \'none\'; frame-ancestors \'none\'');
+$error='';$done=false;$configured=false;
+try{
+    $config=MulderNav\configuration();MulderNav\requestGuard($config);$configured=true;
+    foreach(['pdo_mysql','curl','dom','sodium'] as $extension)if(!extension_loaded($extension))throw new RuntimeException('Activeer eerst de PHP-extensie '.$extension.'.');
+    if(PHP_VERSION_ID<80200)throw new RuntimeException('Gebruik PHP 8.2 of nieuwer.');
+    $key=$config['install_key']??'';if(!is_string($key)||strlen($key)<24||str_contains($key,'REPLACE_'))throw new RuntimeException('Vul eerst een eigen willekeurige installatiesleutel van minimaal 24 tekens in private/config.php in.');
+    $cache=new Cache($config['cache_directory']??dirname(__DIR__).'/private/cache');
+    session_save_path($config['cache_directory']??dirname(__DIR__).'/private/cache');session_name('mn_setup');session_set_cookie_params(['lifetime'=>0,'path'=>'/install.php','secure'=>empty($config['development']),'httponly'=>true,'samesite'=>'Strict']);session_start();$_SESSION['csrf']??=bin2hex(random_bytes(24));
+    if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
+        if(!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Open de installatiepagina opnieuw.');
+        $cache->throttle('install:'.hash('sha256',$_SERVER['REMOTE_ADDR']??'local'),2000);
+        if(!hash_equals($key,(string)($_POST['install_key']??'')))throw new RuntimeException('De installatiesleutel klopt niet.');
+        $store=new StateStore($config['database']);$store->initialize();$import=null;$name=$email=$password='';
+        if(($_POST['mode']??'')==='import'){
+            $upload=$_FILES['backup']??null;if(!$upload||$upload['error']!==UPLOAD_ERR_OK||$upload['size']>20000000||!is_uploaded_file($upload['tmp_name']))throw new RuntimeException('Kies het MulderNav-migratiebestand van maximaal 20 MB.');
+            $import=json_decode(file_get_contents($upload['tmp_name']),true,512,JSON_THROW_ON_ERROR);
+            if(($import['format']??'')!=='muldernav-migration'||($import['version']??0)!==1||($import['target']??'')!==$config['origin']||!is_array($import['state']['users']??null)||!count($import['state']['users'])||!is_array($import['state']['jobs']??null)||!is_array($import['state']['mobility']??null))throw new RuntimeException('Dit is geen geldig MulderNav-migratiebestand voor dit domein.');
+            foreach($import['state']['users'] as $user)if(!MulderNav\validId($user['id']??null)||!filter_var($user['email']??'',FILTER_VALIDATE_EMAIL)||!in_array($user['role']??'',['driver','admin'],true)||(!isset($user['passwordHash'])&&(!preg_match('/^[a-f0-9]{128}$/D',$user['hash']??'')||strlen($user['salt']??'')!==32)))throw new RuntimeException('Het migratiebestand bevat een ongeldig account.');
+            if(!MulderNav\find($import['state']['users'],fn($u)=>$u['role']==='admin'))throw new RuntimeException('Het migratiebestand bevat geen beheeraccount.');
+        }else{
+            $name=MulderNav\txt($_POST['name']??'',100);$email=strtolower(MulderNav\txt($_POST['email']??'',200));$password=(string)($_POST['password']??'');if(!$name||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<10||strlen($password)>1024||str_contains($password,"\0"))throw new RuntimeException('Vul een naam, geldig e-mailadres en wachtwoord van minimaal 10 tekens in.');
+        }
+        $store->transaction(function(array &$state)use($import,$name,$email,$password){
+            if(count($state['users']))throw new RuntimeException('De installatie is al afgerond. Er worden geen bestaande accounts overschreven.');
+            if($import){$state=$import['state'];$state['sessions']=[];$state['mobility']=array_replace(MulderNav\emptyMobility(),$state['mobility']);$state['mobility']['positions']=[];$state['mobility']['sharing']=[];foreach($state['users'] as &$u)unset($u['recoveryUsed']);}
+            else $state['users'][]=['id'=>MulderNav\uuid(),'name'=>$name,'email'=>$email,'role'=>'admin','passwordHash'=>Passwords::hash($password)];
+        });
+        $_SESSION=[];session_destroy();$done=true;
+    }
+}catch(Throwable $e){$error=$e instanceof PDOException?'Verbinding met MySQL mislukt. Controleer database, gebruikersnaam en wachtwoord in private/config.php.':$e->getMessage();}
+$escape=static fn($s)=>htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+?><!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MulderNav installeren</title><style>body{margin:0;background:#081727;color:#e3f0fa;font:16px/1.5 system-ui}main{max-width:660px;margin:6vh auto;padding:28px;background:#10273d;border:1px solid #26465e;border-radius:22px}h1{margin-top:0}label{display:block;margin:16px 0 6px}input,select,button{box-sizing:border-box;width:100%;font:inherit;border:1px solid #416079;border-radius:10px;padding:12px;background:#0a1c2d;color:#e5f4ff}button{background:#75bdff;color:#09213a;font-weight:700;margin-top:24px;cursor:pointer}p{color:#a7bfd2}.error{background:#542d2d;border-radius:12px;padding:14px;color:#ffe0dc}a{color:#86c9ff}details{margin-top:24px;border-top:1px solid #35516a;padding-top:16px}</style><main><h1>MulderNav op je eigen hosting</h1><?php if($done):?><h2>Installatie afgerond</h2><p>Je beheeraccount en database zijn klaar. Bestaande sessies uit een import worden bewust opnieuw aangemeld.</p><p><a href="/">Open MulderNav</a></p><p>Verwijder nu install.php van je hosting. Bewaar config.php privé.</p><?php else:?><p>Vul eerst de MySQL-gegevens en een eigen installatiesleutel in <strong>private/config.php</strong> in. Gebruik HTTPS.</p><?php if($error):?><p class="error"><?=$escape($error)?></p><?php endif;?><?php if($configured&&isset($_SESSION['csrf'])):?><form method="post"><input type="hidden" name="csrf" value="<?=$escape($_SESSION['csrf'])?>"><input type="hidden" name="mode" value="new"><label>Installatiesleutel<input name="install_key" type="password" required autocomplete="off"></label><label>Jouw naam<input name="name" required maxlength="100"></label><label>E-mailadres beheerder<input name="email" type="email" required maxlength="200"></label><label>Wachtwoord beheerder<input name="password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password"></label><button>Nieuwe installatie afronden</button></form><details><summary>Bestaande MulderNav-gegevens importeren</summary><p>Kies deze optie vóór je een nieuw beheeraccount maakt. Het importeren werkt uitsluitend met een lege database. De bestaande wachtwoorden blijven bruikbaar.</p><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=$escape($_SESSION['csrf'])?>"><input type="hidden" name="mode" value="import"><label>Installatiesleutel<input name="install_key" type="password" required autocomplete="off"></label><label>Migratiebestand<input name="backup" type="file" accept="application/json,.json" required></label><button>Bestaande gegevens importeren</button></form></details><?php endif;endif;?></main></html>

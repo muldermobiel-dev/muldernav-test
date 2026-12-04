@@ -1,0 +1,35 @@
+<?php
+declare(strict_types=1);
+namespace MulderNav;
+
+final class Places {
+    public function __construct(private Http $http,private Cache $cache,private array $config,private int $clock) {}
+    public function search(string $q): array {
+        if(strlen($q)<3)return ['items'=>[]];$key='search:'.strtolower($q);$cached=$this->cache->get($key);if($cached&&$this->clock-$cached['at']<1800000)return $cached['value'];$this->cache->throttle('search-global',500,$this->clock);
+        try{$raw=$this->http->json('https://photon.komoot.io/api/?limit=6&q='.rawurlencode($q),seconds:10);}catch(\Throwable){$raw=null;}if(!$raw)fail(502,'De adresdienst is tijdelijk niet beschikbaar.');$items=[];
+        foreach($raw['features']??[] as $f)if(coordinate($f['geometry']['coordinates']??null)){$p=$f['properties']??[];$parts=[$p['name']??null,$p['street']??null,$p['housenumber']??null,$p['city']??$p['town']??$p['village']??null,$p['country']??null];$items[]=['coords'=>array_slice($f['geometry']['coordinates'],0,2),'label'=>implode(', ',array_values(array_unique(array_filter($parts))))];}
+        $result=['items'=>$items];$this->cache->put($key,$result,$this->clock);return $result;
+    }
+    public function nearby(array $b): array {
+        $tags=['parking'=>['amenity:parking'],'fuel'=>['amenity:fuel'],'charging'=>['amenity:charging_station'],'food'=>['amenity:restaurant','amenity:fast_food','amenity:cafe'],'toilets'=>['amenity:toilets'],'camper'=>['tourism:caravan_site','tourism:camp_site'],'marina'=>['leisure:marina']];
+        $category=$b['category']??'';if(!coordinate($b['coords']??null)||!isset($tags[$category]))fail(400,'Kies een categorie en een geldige kaartlocatie.');$radius=finite($b['radius']??null,200,10000)?(int)round($b['radius']):3000;$center=$b['coords'];$key='nearby:'.$category.':'.sprintf('%.3f:%.3f:%d',$center[0],$center[1],$radius);$cached=$this->cache->get($key);
+        if($cached&&$this->clock-$cached['at']<300000)return array_replace($cached['value'],['cached'=>true]);$raw=null;$empty=false;$source='OpenStreetMap · Overpass';
+        $url='https://photon.komoot.io/reverse?'.http_build_query(['lon'=>$center[0],'lat'=>$center[1],'radius'=>$radius/1000,'limit'=>40]);foreach($tags[$category] as $tag)$url.='&osm_tag='.rawurlencode($tag);
+        try{$photon=$this->http->json($url,seconds:6);if(isset($photon['features'])&&is_array($photon['features'])){$raw=[];foreach($photon['features'] as $f){$p=$f['properties']??[];$c=$f['geometry']['coordinates']??null;if(!coordinate($c)||!in_array(($p['osm_key']??'').':'.($p['osm_value']??''),$tags[$category],true))continue;$raw[]=['type'=>['N'=>'node','W'=>'way','R'=>'relation'][$p['osm_type']??'']??($p['osm_type']??'node'),'id'=>$p['osm_id']??0,'lon'=>$c[0],'lat'=>$c[1],'tags'=>[$p['osm_key']=>$p['osm_value'],'name'=>$p['name']??'','addr:street'=>$p['street']??'','addr:housenumber'=>$p['housenumber']??'','addr:city'=>$p['city']??$p['town']??$p['village']??'']];}if($raw)$source='OpenStreetMap · Photon';else{$raw=null;$empty=true;}}}catch(\Throwable){}
+        $filter=['parking'=>'["amenity"="parking"]','fuel'=>'["amenity"="fuel"]','charging'=>'["amenity"="charging_station"]','food'=>'["amenity"~"^(restaurant|fast_food|cafe)$"]','toilets'=>'["amenity"="toilets"]','camper'=>'["tourism"~"^(caravan_site|camp_site)$"]','marina'=>'["leisure"="marina"]'][$category];
+        $query='[out:json][timeout:7];nwr(around:'.$radius.','.$center[1].','.$center[0].')'.$filter.';out tags center 100;';
+        foreach(array_slice(array_values(array_unique(array_filter([$this->config['overpass_url']??null,'https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter']))),0,2) as $provider){if($raw!==null)break;try{$response=$this->http->request($provider,'POST',http_build_query(['data'=>$query]),8);$data=json_decode($response['body'],true);if($response['status']===200&&isset($data['elements'])&&is_array($data['elements'])&&empty($data['remark']))$raw=$data['elements'];}catch(\Throwable){}}
+        if($raw===null){if($cached)return array_replace($cached['value'],['cached'=>true,'stale'=>true]);if($empty){$raw=[];$source='OpenStreetMap · Photon';}else fail(502,'De plaatsendiensten zijn tijdelijk niet bereikbaar. Probeer opnieuw of verklein je zoekafstand.');}
+        $labels=['parking'=>'Parkeerplaats','charging'=>'Laadpunt','fuel'=>'Tankstation','food'=>'Eetgelegenheid','toilets'=>'Toilet','camper'=>'Camperplaats','marina'=>'Jachthaven'];$items=[];
+        foreach($raw as $x){$p=$x['center']??$x;$t=$x['tags']??[];$coords=[$p['lon']??null,$p['lat']??null];if(!coordinate($coords)||($t['access']??'')==='private')continue;$d=(int)round(distance($center,$coords));if($d>$radius)continue;$r=['id'=>($x['type']??'node').'/'.($x['id']??0),'coords'=>$coords,'name'=>txt($t['name']??$t['brand']??$t['operator']??$labels[$category]),'address'=>txt(implode(' ',array_filter([$t['addr:street']??null,$t['addr:housenumber']??null,$t['addr:city']??null]))),'distance'=>$d,'category'=>$category];foreach(['openingHours'=>'opening_hours','fee'=>'fee','maxHeight'=>'maxheight','capacity'=>'capacity','access'=>'access','operator'=>'operator','phone'=>'phone'] as $name=>$key)$r[$name]=txt($t[$key]??($key==='phone'?($t['contact:phone']??''):''));$r['website']=preg_match('~^https?://~',$t['website']??'')?txt($t['website'],500):'';$items[]=$r;}
+        usort($items,fn($a,$b)=>$a['distance']<=>$b['distance']);$result=['items'=>array_slice($items,0,40),'source'=>$source,'liveAvailability'=>false,'updatedAt'=>$this->clock];$this->cache->put($key,$result,$this->clock);return $result;
+    }
+    public function speedLimit(array $b): array {
+        $a=$b['a']??null;if(!coordinate($a))fail(400,'Ongeldige positie.');
+        try{
+            $query='[out:json][timeout:8];way(around:30,'.$a[1].','.$a[0].')["highway"];out geom;';$response=$this->http->request('https://overpass-api.de/api/interpreter','POST',http_build_query(['data'=>$query]),10);$raw=json_decode($response['body'],true);$ways=[];$k=cos(deg2rad($a[1]));
+            foreach($raw['elements']??[] as $way){$g=$way['geometry']??[];$tags=$way['tags']??[];if(count($g)<2||in_array($tags['highway']??'',['footway','path','cycleway','steps','pedestrian'],true))continue;$dist=INF;for($i=1;$i<count($g);$i++){$u=$g[$i-1];$v=$g[$i];$x=($v['lon']-$u['lon'])*$k;$y=$v['lat']-$u['lat'];$px=($a[0]-$u['lon'])*$k;$py=$a[1]-$u['lat'];$t=max(0,min(1,($px*$x+$py*$y)/(($x*$x+$y*$y)?:1)));$dist=min($dist,111000*hypot($px-$t*$x,$py-$t*$y));}$ways[]=['dist'=>$dist,'tags'=>$tags];}
+            usort($ways,fn($x,$y)=>$x['dist']<=>$y['dist']);$w=$ways[0]??null;if(!$w||$w['dist']>12)return ['limit'=>null];foreach(array_slice($ways,1) as $v)if($v['dist']<$w['dist']+8&&($v['tags']['maxspeed']??null)!==($w['tags']['maxspeed']??null))return ['limit'=>null];$t=$w['tags'];$limit=is_numeric($t['maxspeed']??null)?(float)$t['maxspeed']:0;return ['limit'=>empty($t['maxspeed:conditional'])&&empty($t['maxspeed:forward'])&&empty($t['maxspeed:backward'])&&$limit>0&&$limit<=150?$limit:null];
+        }catch(\Throwable){return ['limit'=>null];}
+    }
+}

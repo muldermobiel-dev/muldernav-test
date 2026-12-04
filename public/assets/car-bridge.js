@@ -6,7 +6,7 @@
   const native=()=>window.MulderNavCar||window.webkit?.messageHandlers?.MulderNavCar;
   window.MulderCarStatus=state=>{
     if(!state||typeof state!=='object')return;
-    M.car={platform:String(state.platform||''),connected:state.connected===true,projected:state.projected===true,navigating:state.navigating===true,version:String(state.version||''),installSource:typeof state.installSource==='string'?state.installSource:null,playInstalled:state.playInstalled===true};
+    M.car={platform:String(state.platform||''),connected:state.connected===true,projected:state.projected===true,navigating:state.navigating===true,version:String(state.version||''),installSource:typeof state.installSource==='string'?state.installSource:null,playInstalled:state.playInstalled===true,serverOrigin:String(state.serverOrigin||''),ownHosting:state.ownHosting===true};
     document.dispatchEvent(new CustomEvent('muldernav:car-status',{detail:M.car}));
   };
   function paintConnection(){
@@ -22,7 +22,7 @@
     const favorite=[];
     for(const [key,name] of [['home','Thuis'],['work','Werk']]){const p=readStore(key);if(p?.coords)favorite.push({...p,name});}
     for(const p of readStore('favorites')||[])if(p?.coords)favorite.push(p);
-    const snapshot={kind:'sync',schema:1,account:identity?.id||'guest',favorites:favorite.slice(0,25),type:selectedNavType(),profile:navigationProfile(),voice,route:activeRoute||null,destination:{label:e('to').value||chosen?.label||'Bestemming',coords:activeRoute?.geometry?.coordinates?.at(-1)||null},...M.carPlan?.()};
+    const snapshot={kind:'sync',schema:1,serverOrigin:location.origin,account:identity?.id||'guest',favorites:favorite.slice(0,25),type:selectedNavType(),profile:navigationProfile(),voice,route:activeRoute||null,destination:{label:e('to').value||chosen?.label||'Bestemming',coords:activeRoute?.geometry?.coordinates?.at(-1)||null},...M.carPlan?.()};
     const value=JSON.stringify(snapshot);if(!force&&value===previous)return;
     if(value.length>2000000)return;previous=value;
     native().postMessage(window.webkit?.messageHandlers?.MulderNavCar?snapshot:value);
@@ -36,6 +36,7 @@
     M.node('p','',undefined,hero).id='carConnectionStatus';
     M.node('p','mw-fine',undefined,hero).id='carInstallationStatus';
     paintConnection();
+    M.node('p','mw-fine',M.car?.serverOrigin?(M.car.ownHosting?'Server: nav.eetbijmulders.nl · eigen hosting actief.':'De app schakelt na een geslaagde installatie automatisch over naar nav.eetbijmulders.nl. Daarna gebruikt hij uitsluitend je eigen hosting.'):'',hero);
     const grid=M.node('div','mw-two-col',undefined,M.content);
     const android=M.card(grid,'Niet in de Android Auto-apps?','Deze navigatie-app moet voor gebruik in een echte auto via een vertrouwde bron worden geïnstalleerd, bijvoorbeeld de besloten Google Play-testlink. Een los APK-bestand en de Android Auto-optie ‘Onbekende bronnen’ zijn daarvoor onvoldoende.');
     const source=M.node('a','mw-fine','Uitleg van Android Developers',android);source.href='https://developer.android.com/training/cars/testing#test-in-real-vehicles';source.target='_blank';source.rel='noopener';

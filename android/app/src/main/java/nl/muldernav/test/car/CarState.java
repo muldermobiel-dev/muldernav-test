@@ -23,9 +23,10 @@ public final class CarState {
     public double progress,offRoute;
     public int stepIndex=1;
     private long generation=0;
+    private String routeOrigin=nl.muldernav.test.AppServer.PREVIOUS_ORIGIN;
     private final List<Runnable> listeners=new ArrayList<>();
     public static synchronized CarState get(Context context){if(instance==null)instance=new CarState(context.getApplicationContext());return instance;}
-    private CarState(Context context){app=context;try{snapshot=new JSONObject(app.getSharedPreferences("car",0).getString("snapshot","{}"));loadPreview();}catch(Exception ignored){}}
+    private CarState(Context context){app=context;nl.muldernav.test.AppServer.initialize(app);try{snapshot=new JSONObject(app.getSharedPreferences("car",0).getString("snapshot","{}"));loadPreview();}catch(Exception ignored){}}
     public void observe(Runnable r){listeners.add(r);}
     public void remove(Runnable r){listeners.remove(r);}
     public void changed(){for(Runnable r:new ArrayList<>(listeners))r.run();}
@@ -38,12 +39,17 @@ public final class CarState {
             if(!navigating)loadPreview();changed();
         }catch(Exception ignored){}
     }
-    private void loadPreview(){try{JSONObject raw=snapshot.optJSONObject("route");route=raw==null?null:new Route(raw,snapshot.optJSONObject("destination"));}catch(Exception ignored){route=null;}}
+    private void loadPreview(){try{JSONObject raw=snapshot.optJSONObject("route");route=raw==null?null:new Route(raw,snapshot.optJSONObject("destination"));routeOrigin=snapshot.optString("serverOrigin",nl.muldernav.test.AppServer.PREVIOUS_ORIGIN);}catch(Exception ignored){route=null;}}
     public boolean hasLocationPermission(){return app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED||app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;}
     public void start(){
+        message="Server controleren…";changed();
+        long startRequest=++generation;
+        nl.muldernav.test.AppServer.resolve(app,()->new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{if(startRequest==generation)startNow();}));
+    }
+    private void startNow(){
         if(route==null){message="Bereken eerst een route";changed();return;}
         if(!hasLocationPermission()){message="Geef MulderNav op je telefoon locatietoegang";changed();return;}
-        if(!RoutePolicy.accepts(route.raw,snapshot,System.currentTimeMillis())){
+        if(!routeOrigin.equals(nl.muldernav.test.AppServer.origin())||!RoutePolicy.accepts(route.raw,snapshot,System.currentTimeMillis())){
             JSONObject destination=route.destination;route=null;
             if(location!=null)calculate(destination,true);
             else{message="Bereken de route opnieuw met je huidige voertuig op je telefoon";changed();}
@@ -70,7 +76,7 @@ public final class CarState {
             NativeApi.request("/api/"+endpoint,body,(data,error)->{
                 if(request!=generation)return;rerouting=false;
                 if(error!=null){message=error;changed();return;}
-                try{route=new Route(data.getJSONArray("routes").getJSONObject(0),destination);progress=0;stepIndex=1;message="Route klaar";changed();}catch(Exception e){message="Geen bruikbare route ontvangen";changed();}
+                try{route=new Route(data.getJSONArray("routes").getJSONObject(0),destination);routeOrigin=nl.muldernav.test.AppServer.origin();progress=0;stepIndex=1;message="Route klaar";changed();}catch(Exception e){message="Geen bruikbare route ontvangen";changed();}
             });
         }catch(Exception e){message="Ongeldige bestemming";changed();}
     }

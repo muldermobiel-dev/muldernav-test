@@ -12,19 +12,22 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class NativeApi {
-    public static final String ORIGIN="https://muldernav-test.onrender.com";
     private static final ExecutorService IO=Executors.newFixedThreadPool(2);
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     public interface Result{void done(JSONObject data,String error);}
     public static void request(String path,JSONObject body,Result callback){
-        String cookie=CookieManager.getInstance().getCookie(ORIGIN);
+        nl.muldernav.test.AppServer.prepare(()->requestNow(path,body,callback));
+    }
+    private static void requestNow(String path,JSONObject body,Result callback){
+        String origin=nl.muldernav.test.AppServer.origin();
+        String cookie=CookieManager.getInstance().getCookie(origin);
         IO.execute(()->{
             JSONObject result=null;String error=null;HttpURLConnection connection=null;
             try{
                 if(!path.startsWith("/api/"))throw new Exception("Ongeldig verzoek");
-                connection=(HttpURLConnection)new URL(ORIGIN+path).openConnection();
+                connection=(HttpURLConnection)new URL(nl.muldernav.test.AppServer.apiUrl(origin,path)).openConnection();
                 connection.setConnectTimeout(15000);connection.setReadTimeout(30000);connection.setInstanceFollowRedirects(false);
-                connection.setRequestProperty("User-Agent","MulderNavAndroid/0.70");
+                connection.setRequestProperty("User-Agent","MulderNavAndroid/"+nl.muldernav.test.BuildConfig.VERSION_NAME);
                 if(cookie!=null)connection.setRequestProperty("Cookie",cookie);
                 if(body!=null){connection.setRequestMethod("POST");connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/json");try(var out=connection.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}}
                 int code=connection.getResponseCode();var stream=code>=200&&code<300?connection.getInputStream():connection.getErrorStream();

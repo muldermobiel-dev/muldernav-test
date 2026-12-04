@@ -1,3 +1,13 @@
+# MulderNav 0.80 · Independent PHP/MySQL hosting and Android domain migration
+
+`hosting/` is the independent PHP 8.2+/MySQL installation for **https://nav.eetbijmulders.nl**. It contains account/session handling, compatible scrypt password imports, account-scoped vehicles/trips/receipts/plans, work orders, teams, tracking consent, access grants, nearby searches, NDW traffic and validated routing. Data mutations use InnoDB transactions and a row lock; failures roll back. PHP requests use an explicit front controller so Apache rewrites are optional. Configuration and caches live outside the document root. Setup requires a private installation key and creates/imports the administrator only into an empty installation.
+
+The existing Node service remains the test environment. Its owner-only migration download requires the real administrator password and exports accounts and application data without active sessions, recovery secrets or live shared positions. The PHP installer imports that download before setup. See [installation instructions](hosting/INSTALLATIE.md).
+
+Android 0.80 uses a shared server selector for the phone and Android Auto. At process start it checks the exact HTTPS PHP health endpoint, expected origin and completed database installation. It then uses the new origin for web bridges, cookies and native requests. Until installation is ready it uses the previous test service for that session; after the first successful switch it never falls back to the old server. Starting a cached route from another server requires recalculation. No server change happens mid-session. New-origin cookies and browser storage are separate; imported accounts sign in once on the new domain.
+
+Build the website into an empty directory with `node scripts/prepare-hosting.js /absolute/destination`. That assembly step is for preparing the package; the deployed site runs with PHP/MySQL only. Public assets and native signing keys are kept separate. CI runs PHP 8.2 checks against MySQL 8.4 as well as native debug/release tests. Physical phone/Android Auto behavior and the owner's actual hosting configuration still require verification after installation.
+
 # MulderNav 0.79 · Vehicle routing restrictions and usable alternatives
 
 Route requests now resolve the explicitly selected saved vehicle before legacy profile data. All planning, saved journeys, traffic rerouting and car snapshots share those settings. The vehicle editor uses a positive “Veerponten toestaan” control: off stores a ferry exclusion, and old profile editors open this same form. Previews display the actual vehicle, weight, height and ferry rule.
